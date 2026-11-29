@@ -41,6 +41,9 @@ def test_init_with_no_saved_enrollments_is_empty(tmp_path):
 
 def test_init_loads_saved_enrollments(tmp_path):
     storage = JsonStorage(str(tmp_path))
+    storage.save("students.json", [
+        {"student_id": "S1", "name": "Student One"},
+    ])
     storage.save("courses.json", [{
         "course_code": "CS101", "title": "Intro", "capacity": 2,
         "prerequisites": [],

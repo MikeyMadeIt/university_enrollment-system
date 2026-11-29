@@ -1,125 +1,148 @@
+"""Registrar reports, CSV export, and live prerequisite algorithm examples."""
+
+import csv
 import tkinter as tk
-from services.student_service import StudentService
-from services.course_service import CourseService
-from services.enrollment_service import EnrollmentService
-from services.report_service import ReportService
+from tkinter import filedialog, messagebox, ttk
+from services.integrity_service import IntegrityService
+
+BLUE, PAGE, WHITE = "#07549C", "#F1F3F5", "#FFFFFF"
 
 
 class ReportsPage:
-    def __init__(self, parent):
-        self.parent = parent
-        self.student_service = StudentService()
-        self.course_service = CourseService()
-        self.enrollment_service = EnrollmentService(
-            student_service=self.student_service,
-            course_service=self.course_service)
-        self.report_service = ReportService(
-            self.enrollment_service, self.student_service, self.course_service)
-        self.frame = tk.Frame(parent, bg="#F1F3F5")
+    def __init__(self, parent, report_service, course_service=None, enrollment_service=None,
+                 student_service=None):
+        self.reports = report_service
+        self.courses = course_service
+        self.enrollments = enrollment_service
+        self.students = student_service
+        self.integrity = (IntegrityService(student_service.storage, student_service,
+                                           course_service, enrollment_service)
+                          if student_service and course_service and enrollment_service else None)
+        self.frame = tk.Frame(parent, bg=PAGE)
         self.frame.pack(fill="both", expand=True)
-        self._build()
+        tk.Label(self.frame, text="Reports", font=("Arial", 22, "bold"),
+                 bg=PAGE, fg=BLUE).pack(anchor="w", padx=18, pady=(12, 3))
+        tk.Label(self.frame, text="Review current student, course, enrollment, and capacity data",
+                 font=("Arial", 10), bg=PAGE, fg="#555555").pack(anchor="w", padx=18)
+        controls = tk.Frame(self.frame, bg=PAGE)
+        controls.pack(fill="x", padx=18, pady=8)
+        self.report_type = tk.StringVar(value="Enrollments")
+        ttk.Combobox(controls, textvariable=self.report_type, state="readonly", width=18,
+                     values=("Enrollments", "Students", "Course Capacity")).pack(side="left", padx=(0, 7))
+        self.sort_key = tk.StringVar(value="student_name")
+        ttk.Combobox(controls, textvariable=self.sort_key, state="readonly", width=18,
+                     values=("student_name", "course_name", "student_id", "course_code")).pack(side="left")
+        self._button(controls, "Refresh", self.refresh).pack(side="left", padx=6)
+        self._button(controls, "Export CSV", self.export_csv).pack(side="left")
+        if self.integrity:
+            self._button(controls, "Check Data Integrity", self.check_integrity).pack(side="left", padx=6)
+        self.status = tk.Label(controls, text="", bg=PAGE, fg="#16803C")
+        self.status.pack(side="left", padx=10)
 
-    def _build(self):
-        tk.Label(self.frame, text="Reports & Algorithm Demos",
-                 font=("Arial", 22, "bold"), bg="#F1F3F5", fg="#07549C"
-                 ).pack(anchor="w", padx=25, pady=(25, 5))
-        tk.Label(self.frame,
-                 text="CSV exports and live demonstrations of the self-implemented algorithms",
-                 font=("Arial", 10), bg="#F1F3F5", fg="#555555"
-                 ).pack(anchor="w", padx=25)
+        columns = ("record", "name", "detail", "status", "additional")
+        table = tk.Frame(self.frame, bg=WHITE)
+        table.pack(fill="both", expand=True, padx=18, pady=(0, 8))
+        self.tree = ttk.Treeview(table, columns=columns, show="headings")
+        for col, title, width in zip(columns, ("Record", "Name", "Detail", "Status", "Additional"),
+                                     (120, 180, 180, 140, 180)):
+            self.tree.heading(col, text=title)
+            self.tree.column(col, width=width, minwidth=75, anchor="w", stretch=True)
+        yscroll = ttk.Scrollbar(table, orient="vertical", command=self.tree.yview)
+        xscroll = ttk.Scrollbar(table, orient="horizontal", command=self.tree.xview)
+        self.tree.configure(yscrollcommand=yscroll.set, xscrollcommand=xscroll.set)
+        self.tree.grid(row=0, column=0, sticky="nsew")
+        yscroll.grid(row=0, column=1, sticky="ns")
+        xscroll.grid(row=1, column=0, sticky="ew")
+        table.grid_rowconfigure(0, weight=1)
+        table.grid_columnconfigure(0, weight=1)
 
-        s = self.report_service.summary()
-        tk.Label(self.frame,
-                 text=f"Students: {s['total_students']}    "
-                      f"Courses: {s['total_courses']}    "
-                      f"Enrollments: {s['total_enrollments']}",
-                 font=("Arial", 11, "bold"), bg="#F1F3F5", fg="#333"
-                 ).pack(anchor="w", padx=25, pady=15)
+        graph = tk.LabelFrame(self.frame, text="Prerequisite algorithm results (live course data)",
+                              bg=PAGE, fg=BLUE, padx=8, pady=5)
+        graph.pack(fill="x", padx=18, pady=(0, 10))
+        self.course_code = tk.StringVar()
+        values = [course["course_code"] for course in course_service.all()] if course_service else []
+        ttk.Combobox(graph, textvariable=self.course_code, state="readonly", width=14,
+                     values=values).pack(side="left", padx=(0, 5))
+        self._button(graph, "DFS dependents", self.show_dfs).pack(side="left", padx=3)
+        self._button(graph, "BFS levels", self.show_bfs).pack(side="left", padx=3)
+        self._button(graph, "Topological order", self.show_order).pack(side="left", padx=3)
+        self.graph_output = tk.Label(graph, text="Select a course and an operation.",
+                                     bg=PAGE, fg="#333333", anchor="w", justify="left")
+        self.graph_output.pack(fill="x", pady=(5, 0))
+        self.refresh()
 
-        btn_frame = tk.Frame(self.frame, bg="#F1F3F5")
-        btn_frame.pack(anchor="w", padx=25, pady=5)  # no fill="x": only as wide as the buttons
-        for label, cmd in [
-            ("Export Enrollments CSV", self._export_enrollments),
-            ("Export Students CSV", self._export_students),
-            ("Export Courses CSV", self._export_courses),
-            ("Export All", self._export_all),
-        ]:
-            tk.Button(btn_frame, text=label, bg="#07549C", fg="white",
-                      relief="flat", padx=15, pady=8, command=cmd
-                      ).pack(side="left", padx=(0, 8))
+    @staticmethod
+    def _button(parent, text, command):
+        return tk.Button(parent, text=text, command=command, font=("Arial", 9, "bold"),
+                         bg=BLUE, fg=WHITE, activebackground="#06447D", activeforeground=WHITE,
+                         relief="flat", padx=10, pady=5, cursor="hand2")
 
-        self.result = tk.Label(self.frame, text="", font=("Arial", 10),
-                                bg="#F1F3F5", fg="#16803C")
-        self.result.pack(anchor="w", padx=25, pady=10)
+    def refresh(self):
+        report_type = self.report_type.get()
+        if report_type == "Students":
+            self.rows = self.reports.student_report()
+            display = [(row["student_id"], row["name"], row.get("academic_program", ""),
+                        row.get("year_level", ""), row.get("classification", ""))
+                       for row in self.rows]
+        elif report_type == "Course Capacity":
+            self.rows = self.reports.course_capacity_report()
+            display = [(row["course_code"], row["title"], row["capacity"],
+                        row["enrolled_count"], row["available_slots"]) for row in self.rows]
+        else:
+            self.rows = self.reports.enrollment_report(self.sort_key.get())
+            display = [(row["student_id"], row["student_name"], row["course_code"],
+                        row["course_name"], row.get("timestamp") or "") for row in self.rows]
+        self.tree.delete(*self.tree.get_children())
+        for row in display:
+            self.tree.insert("", "end", values=row)
+        self.status.config(text=f"{len(self.rows)} {report_type.lower()} records")
 
-        demo = tk.Frame(self.frame, bg="#F1F3F5")
-        demo.pack(fill="both", expand=True, padx=25, pady=(10, 20))
+    def export_csv(self):
+        path = filedialog.asksaveasfilename(parent=self.frame.winfo_toplevel(),
+                                            title="Export enrollment report",
+                                            defaultextension=".csv",
+                                            filetypes=(("CSV files", "*.csv"),))
+        if not path:
+            return
+        fields = tuple(self.rows[0].keys()) if self.rows else ()
+        try:
+            with open(path, "w", newline="", encoding="utf-8") as output:
+                writer = csv.DictWriter(output, fieldnames=fields)
+                writer.writeheader()
+                writer.writerows({field: (", ".join(str(value) for value in row[field])
+                                           if isinstance(row.get(field), (list, set, tuple))
+                                           else row.get(field, "")) for field in fields}
+                                 for row in self.rows)
+            self.status.config(text=f"Exported {len(self.rows)} records")
+        except OSError as exc:
+            messagebox.showerror("CSV Export", str(exc), parent=self.frame.winfo_toplevel())
 
-        left = tk.Frame(demo, bg="white", padx=15, pady=10)
-        left.pack(side="left", fill="both", expand=True, padx=(0, 8))
-        tk.Label(left, text="Students — bubble_sort_by_name",
-                 font=("Arial", 11, "bold"), bg="white", fg="#07549C"
-                 ).pack(anchor="w")
-        for sid, info in self.student_service.sorted_students():
-            tk.Label(left, text=f"  {sid}  {info['name']}",
-                     font=("Consolas", 9), bg="white", anchor="w"
-                     ).pack(fill="x")
-        tk.Label(left, text="Courses — bubble_sort_courses_by_capacity",
-                 font=("Arial", 11, "bold"), bg="white", fg="#07549C"
-                 ).pack(anchor="w", pady=(15, 0))
-        for code, info in self.course_service.sorted_courses():
-            tk.Label(left,
-                     text=f"  {code}  {info['name']}  cap={info['capacity']}",
-                     font=("Consolas", 9), bg="white", anchor="w"
-                     ).pack(fill="x")
+    def _selected_code(self):
+        return self.course_code.get().strip().upper()
 
-        right = tk.Frame(demo, bg="white", padx=15, pady=10)
-        right.pack(side="left", fill="both", expand=True, padx=(8, 0))
-        tk.Label(right, text="Topological order — topological_sort",
-                 font=("Arial", 11, "bold"), bg="white", fg="#07549C"
-                 ).pack(anchor="w")
-        order = self.course_service.topological_order()
-        text = " → ".join(order) if order else "(cycle detected)"
-        tk.Label(right, text=text, font=("Consolas", 9), bg="white",
-                 wraplength=400, justify="left", anchor="w"
-                 ).pack(fill="x")
+    def show_dfs(self):
+        code = self._selected_code()
+        self.graph_output.config(text=(str(self.enrollments.prerequisite_dfs(code))
+                                       if code else "Select a course first."))
 
-        courses = list(self.course_service.get_all_courses().keys())
-        if courses:
-            sample = courses[0]
-            tk.Label(right,
-                     text=f"BFS levels from {sample} — bfs_levels",
-                     font=("Arial", 11, "bold"), bg="white", fg="#07549C"
-                     ).pack(anchor="w", pady=(15, 0))
-            for c, lvl in self.course_service.bfs_levels_from(sample).items():
-                tk.Label(right, text=f"  L{lvl}: {c}",
-                         font=("Consolas", 9), bg="white", anchor="w"
-                         ).pack(fill="x")
+    def show_bfs(self):
+        code = self._selected_code()
+        if not code:
+            self.graph_output.config(text="Select a course first.")
+            return
+        levels = self.enrollments.prerequisite_levels(code)
+        self.graph_output.config(text=f"Traversal: {self.enrollments.prerequisite_bfs(code)}  |  Levels: {levels}")
 
-            tk.Label(right,
-                     text=f"DFS from {sample} — dfs",
-                     font=("Arial", 11, "bold"), bg="white", fg="#07549C"
-                     ).pack(anchor="w", pady=(15, 0))
-            tk.Label(right,
-                     text=" → ".join(
-                         self.course_service.dfs_dependents(sample)),
-                     font=("Consolas", 9), bg="white", wraplength=400,
-                     justify="left", anchor="w").pack(fill="x")
+    def show_order(self):
+        try:
+            self.graph_output.config(text=f"Valid course order: {self.enrollments.prerequisite_order()}")
+        except ValueError as exc:
+            self.graph_output.config(text=str(exc), fg="#DC3545")
 
-    def _export_enrollments(self):
-        p = self.report_service.export_enrollments_csv()
-        self.result.config(text=f"Saved: {p}", fg="#16803C")
-
-    def _export_students(self):
-        p = self.report_service.export_students_csv()
-        self.result.config(text=f"Saved: {p}", fg="#16803C")
-
-    def _export_courses(self):
-        p = self.report_service.export_courses_csv()
-        self.result.config(text=f"Saved: {p}", fg="#16803C")
-
-    def _export_all(self):
-        paths = self.report_service.export_all()
-        self.result.config(
-            text="Saved: " + ", ".join(str(p) for p in paths.values()),
-            fg="#16803C")
+    def check_integrity(self):
+        issues = self.integrity.check()
+        if issues:
+            summary = "; ".join(issue["message"] for issue in issues[:4])
+            self.status.config(text=f"{len(issues)} integrity issue(s): {summary}", fg="#DC3545")
+        else:
+            self.status.config(text="No data integrity issues found.", fg="#16803C")

@@ -1,107 +1,242 @@
-from storage.json_storage import JsonStorage
-from utils.validation import validate_student_id, validate_name
+"""Student record operations backed by StudentDictionary and linear search."""
+
+from algorithms.searching import linear_search_students
 from data_structures.student_dictionary import StudentDictionary
-from algorithms.searching import linear_search_by_name, linear_search_by_id
-from algorithms.sorting import bubble_sort_by_name
+from settings import (CURRENT_ACADEMIC_YEAR, STUDENT_CLASSIFICATIONS, YEAR_LEVELS,
+                      year_level_for)
+from utils.validators import optional_academic_year
 
 
 class StudentService:
-    def __init__(self, storage=None):
-        self.storage = storage or JsonStorage()
-        self.dict = StudentDictionary()
-        self._load()
+    def __init__(self, storage, current_academic_year=CURRENT_ACADEMIC_YEAR):
+        self.storage = storage
+        self.current_academic_year = int(current_academic_year)
+        self.students = StudentDictionary()
+        for row in storage.load("students.json", []):
+            if not isinstance(row, dict):
+                continue
+            raw_sid = row.get("student_id", row.get("id"))
+            sid = str(raw_sid).strip().upper() if raw_sid is not None else ""
+            if not sid:
+                continue
+            first = self._text(row.get("first_name"))
+            middle = self._text(row.get("middle_name"))
+            last = self._text(row.get("last_name"))
+            old_name = self._text(row.get("name"))
+            if not first and old_name:
+                # Safe compatibility migration: retain the original combined
+                # name and split on whitespace only when explicit parts lack.
+                pieces = old_name.split()
+                first = pieces[0]
+                last = pieces[-1] if len(pieces) > 1 else ""
+                middle = " ".join(pieces[1:-1])
+            name = self._full_name(first, middle, last) or old_name
+            if not name or not self.students.add_student(sid, name):
+                continue
+            student = self.students.get_student(sid)
+            student.update({
+                "first_name": first,
+                "middle_name": middle,
+                "last_name": last,
+                "email": self._text(row.get("email")),
+                "cohort_year": self._year(row.get("cohort_year", row.get("admission_year"))),
+                "academic_program": self._text(row.get("academic_program")),
+                "year_level": self._text(row.get("year_level")),
+                "classification": self._text(row.get("classification")) or "Regular",
+            })
+            if not student["year_level"] and student["cohort_year"]:
+                student["year_level"] = year_level_for(
+                    student["cohort_year"], self.current_academic_year)
+            completed = row.get("completed_courses", [])
+            if isinstance(completed, (list, tuple, set)):
+                for code in completed:
+                    if str(code).strip():
+                        self.students.add_completed_course(sid, str(code).strip().upper())
 
-    def _load(self):
-        raw = self.storage.load_students()
-        for sid, info in raw.items():
-            self.dict.add_student(sid, info["name"])
-            for course in info.get("completed_courses", []):
-                self.dict.add_completed_course(sid, course)
+    @staticmethod
+    def _text(value):
+        return value.strip() if isinstance(value, str) else ""
 
-    def _save(self):
-        raw = {}
-        for sid, info in self.dict.get_all_student().items():
-            raw[sid] = {
-                "name": info["name"],
-                "completed_courses": sorted(info["completed_courses"]),
-            }
-        self.storage.save_students(raw)
+    @staticmethod
+    def _year(value):
+        try:
+            year = int(value)
+            return year if 1900 <= year <= 2200 else None
+        except (TypeError, ValueError):
+            return None
 
-    def reload(self):
-        self.dict = StudentDictionary()
-        self._load()
+    @staticmethod
+    def _full_name(first, middle, last):
+        return " ".join(part for part in (first, middle, last) if part).strip()
 
-    def add_student(self, student_id, name):
-        student_id = student_id.strip()
-        name = name.strip()
-        if not validate_student_id(student_id):
-            return False, "Invalid student ID."
-        if not validate_name(name):
-            return False, "Invalid student name."
-        if self.dict.student_exist(student_id):
-            return False, "Student ID already exists."
-        self.dict.add_student(student_id, name)
-        self._save()
-        return True, "Student registered successfully."
+    def add(self, student_id, name=None, email="", completed=None, *,
+            first_name=None, middle_name="", last_name=None, cohort_year=None,
+            academic_program="", year_level=None, classification="Regular"):
+        sid = (student_id or "").strip().upper()
+        first = self._text(first_name)
+        middle = self._text(middle_name)
+        last = self._text(last_name)
+        if first_name is not None or last_name is not None:
+            full_name = self._full_name(first, middle, last)
+            if not first or not last:
+                raise ValueError("First name and last name are required")
+        else:
+            full_name = (name or "").strip()
+            pieces = full_name.split()
+            first = pieces[0] if pieces else ""
+            last = pieces[-1] if len(pieces) > 1 else ""
+            middle = " ".join(pieces[1:-1])
+        if not sid or not full_name:
+            raise ValueError("Student ID and first/last name are required")
+        admission = optional_academic_year(cohort_year)
+        if classification not in STUDENT_CLASSIFICATIONS:
+            raise ValueError("Select a valid student classification")
+        if not self.students.add_student(sid, full_name):
+            raise ValueError(f"Student ID {sid} already exists")
+        level = self._text(year_level) or (
+            year_level_for(admission, self.current_academic_year) if admission else "")
+        self.students.get_student(sid).update({
+            "first_name": first, "middle_name": middle, "last_name": last,
+            "email": self._text(email), "cohort_year": admission,
+            "academic_program": self._text(academic_program),
+            "year_level": level,
+            "classification": self._text(classification) or "Regular",
+        })
+        for code in completed or []:
+            if isinstance(code, str) and code.strip():
+                self.students.add_completed_course(sid, str(code).strip().upper())
+        try:
+            self._persist()
+        except Exception:
+            self.students.delete_student(sid)
+            raise
+        return self.get(sid)
 
-    def delete_student(self, student_id):
-        if not self.dict.student_exist(student_id):
-            return False, "Student not found."
+    def update(self, student_id, **changes):
+        sid = (student_id or "").strip().upper()
+        if not self.students.student_exist(sid):
+            raise ValueError(f"Student {sid} not found")
+        current = self.get(sid)
+        for key in ("first_name", "middle_name", "last_name", "email", "academic_program",
+                    "year_level", "classification"):
+            if key in changes:
+                current[key] = self._text(changes[key])
+        if "cohort_year" in changes:
+            current["cohort_year"] = optional_academic_year(changes["cohort_year"])
+        if not current["first_name"] or not current["last_name"]:
+            raise ValueError("First name and last name are required")
+        if current["classification"] not in STUDENT_CLASSIFICATIONS:
+            raise ValueError("Select a valid student classification")
+        if current["year_level"] and current["year_level"] not in YEAR_LEVELS:
+            raise ValueError("Select a valid current year level")
+        if "year_level" not in changes and current["cohort_year"]:
+            current["year_level"] = year_level_for(current["cohort_year"],
+                                                    self.current_academic_year)
+        previous = {key: value for key, value in self.students.get_student(sid).items()
+                    if key != "completed_courses"}
+        self.students.update_student(sid, name=self._full_name(
+            current["first_name"], current["middle_name"], current["last_name"]),
+            **{key: current[key] for key in ("first_name", "middle_name", "last_name",
+                                             "email", "cohort_year", "academic_program",
+                                             "year_level", "classification")})
+        try:
+            self._persist()
+        except Exception:
+            self.students.update_student(sid, **previous)
+            raise
+        return self.get(sid)
 
-        # Remove active course memberships and matching records before deleting
-        # the student, so rosters and enrollment history do not retain a ghost.
-        from services.course_service import CourseService
-        from services.enrollment_service import EnrollmentService
+    def add_completed_course(self, student_id, course_code):
+        sid = (student_id or "").strip().upper()
+        code = (course_code or "").strip().upper()
+        if not sid or not code:
+            raise ValueError("Student ID and course code are required")
+        already_completed = self.students.has_completed(sid, code)
+        if not self.students.add_completed_course(sid, code):
+            raise ValueError(f"Student {sid} not found")
+        try:
+            self._persist()
+        except Exception:
+            if not already_completed:
+                self.students.get_student(sid)["completed_courses"].discard(code)
+            raise
 
-        course_service = CourseService(self.storage)
-        enrollment_service = EnrollmentService(
-            self.storage, student_service=self, course_service=course_service)
-        enrolled_courses = enrollment_service.enroll_set.get_courses_of_student(
-            student_id)
-        for course_code in enrolled_courses:
-            enrollment_service.drop(student_id, course_code)
+    def remove(self, student_id):
+        sid = (student_id or "").strip().upper()
+        active = self.storage.load("enrollments.json", [])
+        if any(isinstance(row, dict)
+               and str(row.get("student_id", "")).strip().upper() == sid
+               for row in active):
+            raise ValueError(f"Student {sid} has active enrollments; drop them before deletion")
+        previous = self.students.get_student(sid)
+        if not self.students.delete_student(sid):
+            raise ValueError(f"Student {sid} not found")
+        try:
+            self._persist()
+        except Exception:
+            restored = dict(previous)
+            completed = restored.pop("completed_courses", set())
+            name = restored.pop("name")
+            self.students.add_student(sid, name)
+            self.students.update_student(sid, **restored)
+            self.students.get_student(sid)["completed_courses"].update(completed)
+            raise
 
-        self.dict.delete_student(student_id)
-        self._save()
-        return True, "Student deleted."
+    def get(self, student_id):
+        sid = (student_id or "").strip().upper()
+        row = self.students.get_student(sid)
+        if row is None:
+            return None
+        return {"student_id": sid, "name": row["name"],
+                "first_name": row.get("first_name", ""),
+                "middle_name": row.get("middle_name", ""),
+                "last_name": row.get("last_name", ""),
+                "email": row.get("email", ""),
+                "cohort_year": row.get("cohort_year"),
+                "cohort": (f"{row['cohort_year']}-{row['cohort_year'] + 4}"
+                           if row.get("cohort_year") else ""),
+                "academic_program": row.get("academic_program", ""),
+                "year_level": row.get("year_level", ""),
+                "classification": row.get("classification", "Regular"),
+                "completed_courses": list(row["completed_courses"])}
 
-    def get_all_students(self):
-        return self.dict.get_all_student()
+    def all(self):
+        return [self.get(sid) for sid in self.students.get_all_student()]
+
+    def search_all(self, query):
+        return linear_search_students(self.all(), query)
+
+    def search(self, query):
+        results = self.search_all(query)
+        return results[0] if results else None
+
+    def _persist(self):
+        self.storage.save("students.json", self.all())
+
+    # Compatibility methods used by the original page wiring and workflow tests.
+    def add_student(self, student_id, name, email=""):
+        try:
+            student = self.add(student_id, name, email)
+            return True, student
+        except (TypeError, ValueError) as exc:
+            return False, str(exc)
 
     def get_student(self, student_id):
-        return self.dict.get_student(student_id)
+        return self.get(student_id)
 
-    # ---- self-implemented searching -----------------------------
-    def search_by_id(self, student_id):
-        return linear_search_by_id(self.dict.get_all_student(), student_id.strip())
+    def delete_student(self, student_id):
+        try:
+            sid = (student_id or "").strip().upper()
+            rows = self.storage.load("enrollments.json", [])
+            remaining = [row for row in rows if not (
+                isinstance(row, dict)
+                and str(row.get("student_id", "")).strip().upper() == sid)]
+            if len(remaining) != len(rows):
+                self.storage.save("enrollments.json", remaining)
+            self.remove(student_id)
+            return True, "Student deleted"
+        except ValueError as exc:
+            return False, str(exc)
 
-    def search_by_name(self, name):
-        records = [
-            {"student_id": sid, "name": info["name"]}
-            for sid, info in self.dict.get_all_student().items()
-        ]
-        record = linear_search_by_name(records, name)
-        if record is None:
-            return []
-        sid = record["student_id"]
-        return [(sid, self.dict.get_student(sid))]
-
-    def mark_completed(self, student_id, course_code):
-        if self.dict.get_student(student_id) is None:
-            return False, "Student not found."
-        self.dict.add_completed_course(student_id, course_code.upper().strip())
-        self._save()
-        return True, "Course marked as completed."
-
-    def has_completed(self, student_id, course_code):
-        return self.dict.has_completed(student_id, course_code)
-
-    # ---- self-implemented sorting ------------------------------
-    def sorted_students(self):
-        records = [
-            {"student_id": sid, "name": info["name"]}
-            for sid, info in self.dict.get_all_student().items()
-        ]
-        ordered = bubble_sort_by_name(records)
-        return [(r["student_id"], self.dict.get_student(r["student_id"]))
-                for r in ordered]
+    def reload(self):
+        self.__init__(self.storage, self.current_academic_year)

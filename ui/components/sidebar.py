@@ -9,14 +9,14 @@ class Sidebar(tk.Frame):
         "Courses",
         "Enrollments",
         "Records",
-        "Reports",
+        "Reports"
     ]
 
     def __init__(self, parent, on_navigate):
         super().__init__(
             parent,
             bg="#07549C",
-            width=220
+            width=175
         )
 
         self.pack_propagate(False)

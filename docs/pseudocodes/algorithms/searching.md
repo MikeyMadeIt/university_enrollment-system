@@ -1,21 +1,26 @@
-LINEAR SEARCH BY NAME
+LINEAR SEARCH ALL STUDENTS
 
     START
-    INPUT list of records, name to find
+    INPUT list of student records, ID or name fragment
+    SCAN records for an exact case-insensitive student ID
+    IF matching IDs exist THEN
+        RETURN those records
+    END IF
     FOR each record in the list
-        IF the record's name matches the name to find (ignore upper/lower case) THEN
-            RETURN that record
+        IF the query is part of the first, middle, last, or display name
+           (ignore upper/lower case) THEN
+            ADD the record to results
         END IF
     END FOR
-    RETURN nothing (not found)
+    RETURN the result list
     END
  
 LINEAR SEARCH BY ID
 
     START
     INPUT records stored by ID, ID to find
-    LOOK UP the ID in the records
-    RETURN the record if found, otherwise RETURN nothing
+    SCAN records stored by ID
+    RETURN the matching record if found, otherwise RETURN nothing
     END
  
 SEARCH COURSES BY KEYWORD

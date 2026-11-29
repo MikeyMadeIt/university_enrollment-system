@@ -41,3 +41,13 @@ class StudentDictionary:
 
     def get_all_student(self):
         return self.students
+
+    def update_student(self, student_id, **changes):
+        """Update an existing record while retaining its completed-course set."""
+        student = self.students.get(student_id)
+        if student is None:
+            return False
+        completed = student["completed_courses"]
+        student.update(changes)
+        student["completed_courses"] = completed
+        return True

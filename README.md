@@ -1,52 +1,77 @@
+# University Enrollment and Course Registration System
 
-# Project Folder Structure
+**CC104 — Data Structures and Algorithms, Case Study #3**
 
-The project is organized into separate folders based on their responsibilities. This makes the code easier to understand, maintain, debug, and develop collaboratively. Each module has its own purpose, but all modules work together to form one complete application.
+This is a registrar-based administrative desktop application built with Python,
+Tkinter, and JSON files. The university registrar or authorized administrative
+staff use it to maintain student records and the course catalog, process and
+review active enrollment transactions, monitor capacity, and prepare reports.
+Students are the people whose records are managed; this application does not
+provide student accounts, authentication, or a self-service portal.
 
-```text
-university-enrollment-system/
-│
-├── main.py
-├── requirements.txt
-├── README.md
-│
-├── storage/
-├── data/
-├── data_structures/
-├── algorithms/
-├── services/
-├── ui/
-├── utils/
-├── exports/
-├── tests/
-└── docs/
+It addresses manual record lookup, duplicate enrollment, prerequisite and
+capacity checks, and the difficulty of reconciling enrollment rosters. The
+application supports student/course maintenance, active enrollment and drops,
+records review, reports/CSV export, and live prerequisite algorithm examples.
+It does not model class schedules, tuition, grades, terms, official program
+catalog policy, or multiple authenticated roles.
+
+## Registrar workflow
+
+1. Review current totals and capacity on **Dashboard**.
+2. Register or update a student record in **Students**.
+3. Maintain course catalog entries, capacities, and prerequisites in **Courses**.
+4. Process an enrollment in **Enrollments**. The service checks the student,
+   course, duplicate status, completed prerequisites, and remaining capacity.
+5. Review current active registrations in **Records**; the course roster dialog
+   in **Courses** is also where the registrar can drop a student.
+6. Use **Reports** to review student, course capacity, or enrollment summaries,
+   export the selected report to CSV, inspect data integrity, or demonstrate
+   prerequisite graph traversal and ordering.
+
+## Run
+
+Python 3 with Tkinter is required. There are no third-party runtime dependencies.
+Pytest is used for the test suite.
+
+```sh
+python main.py
 ```
 
-## Folder and File Descriptions
+Run the tests from the repository root:
 
-| Folder / File | Purpose |
+```sh
+python -m pytest -q
+```
+
+## Project structure
+
+| Path | Responsibility |
 |---|---|
-| `main.py` | Main entry point of the application. Runs the system. |
-| `requirements.txt` | Lists the external Python packages needed by the project. |
-| `README.md` | Contains project information, setup instructions, and documentation. |
-| `storage/` | Handles reading, writing, and updating JSON files. |
-| `data/` | Stores permanent records such as students, courses, and enrollments in JSON format. |
-| `data_structures/` | Contains implementations of Dictionary, Set, and List used to organize records. |
-| `algorithms/` | Contains searching, sorting, Graph, DFS, BFS, and Topological Sort implementations. |
-| `services/` | Handles the system's main operations, such as student management, course management, enrollment, and reports. |
-| `ui/` | Contains the Tkinter graphical user interface, including windows, pages, buttons, and other components. |
-| `utils/` | Contains reusable helper functions, such as input validation. |
-| `exports/` | Stores generated files and exported enrollment reports. |
-| `tests/` | Contains test scripts used to check whether the system and its functions work correctly. |
-| `docs/` | Stores project documentation, pseudocode, flowcharts, and algorithm complexity analysis. |
+| `main.py`, `ui/app.py` | `main.py` launches the app; `ui/app.py` constructs services and opens the main window. |
+| `ui/` | Tkinter window, navigation, pages, and dialogs. |
+| `services/` | Student/course/enrollment rules, reports, and integrity checking. |
+| `data_structures/` | Student/course dictionaries, enrollment set, and active record list. |
+| `algorithms/` | Linear search, bubble sorting, prerequisite graph, DFS, BFS, and topological sort. |
+| `storage/` | JSON loading, validation safeguards, backups, and atomic writes. |
+| `settings.py` | Central academic-year, program, classification, and year-level settings. |
+| `data/` | Persisted student, course, and active enrollment JSON files. |
+| `tests/` | Pytest tests for structures, algorithms, services, and persistence. |
+| `docs/` | Audit, user guide, data dictionary, workflow, testing, and DSA documentation. |
 
-## Important Notes for Contributors
+## Data and configuration notes
 
-- Each member should work primarily on their assigned folder or files.
-- Avoid placing unrelated code in a single file.
-- Use Python imports to connect functions and modules from different folders.
-- Follow the agreed data formats and function names to avoid integration problems.
-- Do not create duplicate files or modify another member's module without coordination.
-- Test your changes before pushing them to the shared repository.
+`enrollments.json` is the source of truth for active student/course pairs.
+Course roster sets are rebuilt from valid enrollment rows when services start;
+course capacity is calculated from those active pairs. Completed courses live
+on student records and do not count as active enrollments. Before overwriting an
+existing valid JSON file, storage writes a `.bak` copy and then replaces the file
+atomically. Unreadable JSON is not silently overwritten.
 
-**Remember:** These folders are not separate applications. They are individual parts of one system that work together through imports and function calls.
+Edit `CURRENT_ACADEMIC_YEAR` and `ACADEMIC_PROGRAMS` in `settings.py` to adjust
+the local configuration. The initial program choices are examples for the case
+study and are not represented as a verified complete QCU catalog.
+
+See [SYSTEM_USER_GUIDE.md](docs/SYSTEM_USER_GUIDE.md),
+[SYSTEM_OVERVIEW.md](docs/SYSTEM_OVERVIEW.md), and
+[KNOWN_LIMITATIONS.md](docs/KNOWN_LIMITATIONS.md) for operational details.
