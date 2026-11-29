@@ -6,6 +6,7 @@ from ui.components.dialogs.student_dialogs import (
     StudentRegistrationDialog,
     ViewStudentDialog,
 )
+from ui.theme import style_treeview
 
 
 class StudentsPage:
@@ -69,7 +70,7 @@ class StudentsPage:
         search_frame.pack(
             fill="x",
             padx=25,
-            pady=20
+            pady=(16, 12)
         )
 
         self.search_entry = tk.Entry(
@@ -199,7 +200,7 @@ class StudentsPage:
             tree_frame,
             columns=columns,
             show="headings",
-            height=12
+            height=10
         )
 
         self.student_tree.heading(
@@ -217,18 +218,26 @@ class StudentsPage:
 
         self.student_tree.column(
             "student_id",
-            width=150,
+            width=125,
+            minwidth=105,
+            stretch=False,
             anchor="center"
         )
 
         self.student_tree.column(
             "name",
-            width=190,
+            width=210,
+            minwidth=155,
+            stretch=True,
             anchor="w"
         )
-        self.student_tree.column("program", width=190, minwidth=100, anchor="w")
-        self.student_tree.column("year", width=100, minwidth=75, anchor="center")
-        self.student_tree.column("classification", width=100, minwidth=80, anchor="center")
+        self.student_tree.column("program", width=210, minwidth=150, stretch=True, anchor="w")
+        self.student_tree.column("year", width=115, minwidth=100, stretch=False, anchor="center")
+        self.student_tree.column("classification", width=120, minwidth=105,
+                                 stretch=False, anchor="center")
+        style_treeview(self.student_tree, {"student_id": "center", "name": "w",
+                                          "program": "w", "year": "center",
+                                          "classification": "center"})
 
         scrollbar = ttk.Scrollbar(
             tree_frame,

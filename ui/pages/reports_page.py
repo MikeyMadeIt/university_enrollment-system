@@ -4,6 +4,7 @@ import csv
 import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
 from services.integrity_service import IntegrityService
+from ui.theme import style_treeview
 
 BLUE, PAGE, WHITE = "#07549C", "#F1F3F5", "#FFFFFF"
 
@@ -21,26 +22,33 @@ class ReportsPage:
         self.frame = tk.Frame(parent, bg=PAGE)
         self.frame.pack(fill="both", expand=True)
         tk.Label(self.frame, text="Reports", font=("Arial", 22, "bold"),
-                 bg=PAGE, fg=BLUE).pack(anchor="w", padx=18, pady=(12, 3))
+                 bg=PAGE, fg=BLUE).pack(anchor="w", padx=25, pady=(25, 5))
         tk.Label(self.frame, text="Review current student, course, enrollment, and capacity data",
-                 font=("Arial", 10), bg=PAGE, fg="#555555").pack(anchor="w", padx=18)
+                 font=("Arial", 10), bg=PAGE, fg="#555555").pack(anchor="w", padx=25)
         controls = tk.Frame(self.frame, bg=PAGE)
-        controls.pack(fill="x", padx=18, pady=8)
+        controls.pack(fill="x", padx=25, pady=(8, 5))
+        filters = tk.Frame(controls, bg=PAGE)
+        filters.pack(fill="x", pady=(0, 5))
         self.report_type = tk.StringVar(value="Enrollments")
-        ttk.Combobox(controls, textvariable=self.report_type, state="readonly", width=18,
+        ttk.Combobox(filters, textvariable=self.report_type, state="readonly", width=16,
                      values=("Enrollments", "Students", "Course Capacity")).pack(side="left", padx=(0, 7))
         self.sort_key = tk.StringVar(value="student_name")
-        ttk.Combobox(controls, textvariable=self.sort_key, state="readonly", width=18,
+        ttk.Combobox(filters, textvariable=self.sort_key, state="readonly", width=16,
                      values=("student_name", "course_name", "student_id", "course_code")).pack(side="left")
-        self._button(controls, "Refresh", self.refresh).pack(side="left", padx=6)
-        self._button(controls, "Export CSV", self.export_csv).pack(side="left")
+        actions = tk.Frame(controls, bg=PAGE)
+        actions.pack(fill="x")
+        self._button(actions, "Refresh", self.refresh).pack(side="left", padx=(0, 6))
+        self._button(actions, "Export CSV", self.export_csv).pack(side="left", padx=(0, 6))
         if self.integrity:
-            self._button(controls, "Check Data Integrity", self.check_integrity).pack(side="left", padx=6)
-        self.status = tk.Label(controls, text="", bg=PAGE, fg="#16803C")
-        self.status.pack(side="left", padx=10)
+            self._button(actions, "Check Data Integrity", self.check_integrity).pack(side="left")
+        self.status = tk.Label(controls, text="", bg=PAGE, fg="#16803C", anchor="w",
+                               justify="left", wraplength=800)
+        self.status.pack(fill="x", pady=(4, 0))
+        self.status.bind("<Configure>", lambda event: self.status.configure(
+            wraplength=max(200, event.width - 8)))
         if self.integrity:
             repair_actions = tk.Frame(self.frame, bg=PAGE)
-            repair_actions.pack(fill="x", padx=18, pady=(0, 6))
+            repair_actions.pack(fill="x", padx=25, pady=(0, 6))
             self._button(repair_actions, "Sync Saved Course Rosters",
                          self.sync_course_rosters).pack(side="left", padx=(0, 6))
             self._button(repair_actions, "Clean Orphaned Enrollments",
@@ -48,12 +56,16 @@ class ReportsPage:
 
         columns = ("record", "name", "detail", "status", "additional")
         table = tk.Frame(self.frame, bg=WHITE)
-        table.pack(fill="both", expand=True, padx=18, pady=(0, 8))
-        self.tree = ttk.Treeview(table, columns=columns, show="headings")
-        for col, title, width in zip(columns, ("Record", "Name", "Detail", "Status", "Additional"),
-                                     (120, 180, 180, 140, 180)):
+        table.pack(fill="both", expand=True, padx=25, pady=(0, 8))
+        self.tree = ttk.Treeview(table, columns=columns, show="headings",
+                                 style="QCU.Treeview")
+        for col, title, width, minwidth, stretch in zip(
+                columns, ("Record", "Name", "Detail", "Status", "Additional"),
+                (110, 180, 170, 190, 165), (95, 145, 130, 145, 135),
+                (False, True, True, True, True)):
             self.tree.heading(col, text=title)
-            self.tree.column(col, width=width, minwidth=75, anchor="w", stretch=True)
+            self.tree.column(col, width=width, minwidth=minwidth, stretch=stretch,
+                             anchor="w")
         yscroll = ttk.Scrollbar(table, orient="vertical", command=self.tree.yview)
         xscroll = ttk.Scrollbar(table, orient="horizontal", command=self.tree.xview)
         self.tree.configure(yscrollcommand=yscroll.set, xscrollcommand=xscroll.set)
@@ -65,17 +77,22 @@ class ReportsPage:
 
         graph = tk.LabelFrame(self.frame, text="Prerequisite algorithm results (live course data)",
                               bg=PAGE, fg=BLUE, padx=8, pady=5)
-        graph.pack(fill="x", padx=18, pady=(0, 10))
+        graph.pack(fill="x", padx=25, pady=(0, 10))
         self.course_code = tk.StringVar()
         values = [course["course_code"] for course in course_service.all()] if course_service else []
-        ttk.Combobox(graph, textvariable=self.course_code, state="readonly", width=14,
+        graph_actions = tk.Frame(graph, bg=PAGE)
+        graph_actions.pack(fill="x")
+        ttk.Combobox(graph_actions, textvariable=self.course_code, state="readonly", width=12,
                      values=values).pack(side="left", padx=(0, 5))
-        self._button(graph, "DFS dependents", self.show_dfs).pack(side="left", padx=3)
-        self._button(graph, "BFS levels", self.show_bfs).pack(side="left", padx=3)
-        self._button(graph, "Topological order", self.show_order).pack(side="left", padx=3)
+        self._button(graph_actions, "DFS dependents", self.show_dfs).pack(side="left", padx=3)
+        self._button(graph_actions, "BFS levels", self.show_bfs).pack(side="left", padx=3)
+        self._button(graph_actions, "Topological order", self.show_order).pack(side="left", padx=3)
         self.graph_output = tk.Label(graph, text="Select a course and an operation.",
-                                     bg=PAGE, fg="#333333", anchor="w", justify="left")
+                                     bg=PAGE, fg="#333333", anchor="w", justify="left",
+                                     wraplength=800)
         self.graph_output.pack(fill="x", pady=(5, 0))
+        self.graph_output.bind("<Configure>", lambda event: self.graph_output.configure(
+            wraplength=max(200, event.width - 16)))
         self.refresh()
 
     @staticmethod
@@ -99,6 +116,21 @@ class ReportsPage:
             self.rows = self.reports.enrollment_report(self.sort_key.get())
             display = [(row["student_id"], row["student_name"], row["course_code"],
                         row["course_name"], row.get("timestamp") or "") for row in self.rows]
+        if report_type == "Students":
+            headers = ("Student ID", "Student Name", "Academic Program", "Year Level",
+                       "Classification")
+            alignments = ("center", "w", "w", "center", "center")
+        elif report_type == "Course Capacity":
+            headers = ("Course Code", "Course Name", "Capacity", "Enrolled",
+                       "Available Slots")
+            alignments = ("center", "w", "center", "center", "center")
+        else:
+            headers = ("Student ID", "Student Name", "Course Code", "Course Name",
+                       "Date and Time")
+            alignments = ("center", "w", "center", "w", "center")
+        for column, heading in zip(self.tree["columns"], headers):
+            self.tree.heading(column, text=heading)
+        style_treeview(self.tree, dict(zip(self.tree["columns"], alignments)))
         self.tree.delete(*self.tree.get_children())
         for row in display:
             self.tree.insert("", "end", values=row)

@@ -1,6 +1,7 @@
 import tkinter as tk
 from tkinter import ttk, messagebox
 from ui.components.dialogs.window_utils import fit_dialog
+from ui.theme import polish_controls, style_treeview
 
 
 class AddCourseDialog:
@@ -23,6 +24,7 @@ class AddCourseDialog:
         self.no_prerequisites_var = tk.BooleanVar(value=True)
 
         self.create_form()
+        polish_controls(self.window)
 
     def create_form(self):
 
@@ -352,6 +354,7 @@ class EnrolledStudentsDialog:
             enrolled_ids,
             students
         )
+        polish_controls(self.window)
 
     def create_form(
         self,
@@ -484,32 +487,38 @@ class EnrolledStudentsDialog:
 
         self.student_table.column(
             "student_id",
-            width=150,
+            width=135,
+            minwidth=110,
+            stretch=False,
             anchor="center"
         )
 
         self.student_table.column(
             "student_name",
-            width=400,
+            width=300,
+            minwidth=190,
+            stretch=True,
             anchor="w"
         )
-
-        self.student_table.pack(
-            side="left",
-            fill="both",
-            expand=True
-        )
+        style_treeview(self.student_table, {"student_id": "center", "student_name": "w"})
 
         scrollbar = ttk.Scrollbar(
             table_frame,
             orient="vertical",
             command=self.student_table.yview
         )
-        scrollbar.pack(side="right", fill="y")
+        xscrollbar = ttk.Scrollbar(table_frame, orient="horizontal",
+                                   command=self.student_table.xview)
 
         self.student_table.configure(
-            yscrollcommand=scrollbar.set
+            yscrollcommand=scrollbar.set,
+            xscrollcommand=xscrollbar.set
         )
+        self.student_table.grid(row=0, column=0, sticky="nsew")
+        scrollbar.grid(row=0, column=1, sticky="ns")
+        xscrollbar.grid(row=1, column=0, sticky="ew")
+        table_frame.grid_rowconfigure(0, weight=1)
+        table_frame.grid_columnconfigure(0, weight=1)
 
         for student_id in sorted(enrolled_ids):
 

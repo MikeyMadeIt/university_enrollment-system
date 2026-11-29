@@ -23,8 +23,8 @@ class EnrollmentsPage:
 
         self.create_header()
         self.create_student_selection()
-        self.create_course_selection()
         self.create_submit_button()
+        self.create_course_selection()
 
     def create_header(self):
 
@@ -291,9 +291,10 @@ class EnrollmentsPage:
             bg="#F1F3F5"
         )
         button_frame.pack(
+            side="bottom",
             fill="x",
             padx=25,
-            pady=(0, 25)
+            pady=(0, 16)
         )
 
         submit_button = tk.Button(

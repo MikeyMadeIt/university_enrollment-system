@@ -6,6 +6,7 @@ from ui.components.dialogs.course_dialogs import (
     AddCourseDialog,
     EnrolledStudentsDialog,
 )
+from ui.theme import style_treeview
 
 
 class CoursesPage:
@@ -59,7 +60,7 @@ class CoursesPage:
         search_frame.pack(
             fill="x",
             padx=25,
-            pady=20
+            pady=(16, 12)
         )
 
         # Search input
@@ -172,29 +173,42 @@ class CoursesPage:
 
         self.course_tree.column(
             "course_code",
-            width=130,
+            width=110,
+            minwidth=95,
+            stretch=False,
             anchor="center"
         )
 
         self.course_tree.column(
             "course_name",
-            width=300,
+            width=255,
+            minwidth=180,
+            stretch=True,
             anchor="w"
         )
 
         self.course_tree.column(
             "capacity",
-            width=120,
+            width=90,
+            minwidth=75,
+            stretch=False,
             anchor="center"
         )
 
         self.course_tree.column(
             "enrolled",
-            width=120,
+            width=95,
+            minwidth=75,
+            stretch=False,
             anchor="center"
         )
-        self.course_tree.column("available", width=110, minwidth=85, anchor="center")
-        self.course_tree.column("prerequisites", width=170, minwidth=90, anchor="w")
+        self.course_tree.column("available", width=115, minwidth=95, stretch=False,
+                                anchor="center")
+        self.course_tree.column("prerequisites", width=160, minwidth=110, stretch=True,
+                                anchor="w")
+        style_treeview(self.course_tree, {
+            "course_code": "center", "course_name": "w", "capacity": "center",
+            "enrolled": "center", "available": "center", "prerequisites": "w"})
 
         # Display course records loaded from the course and enrollment services.
         for course_code, details in self.courses.items():

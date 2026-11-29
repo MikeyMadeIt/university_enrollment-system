@@ -5,6 +5,7 @@ from settings import (ACADEMIC_PROGRAMS, ACADEMIC_PROGRAM_DURATIONS_YEARS,
                       STUDENT_CLASSIFICATIONS, YEAR_LEVELS, cohort_label,
                       year_level_for)
 from ui.components.dialogs.window_utils import fit_dialog
+from ui.theme import polish_controls
 
 
 class StudentRegistrationDialog:
@@ -23,6 +24,7 @@ class StudentRegistrationDialog:
         self.window.grab_set()
 
         self.create_form()
+        polish_controls(self.window)
 
     def create_form(self):
         existing = self.student or {}
@@ -221,7 +223,7 @@ class ViewStudentDialog:
 
         self.window = tk.Toplevel(parent)
         self.window.title("Student Information")
-        fit_dialog(self.window, 450, 420)
+        fit_dialog(self.window, 500, 540)
         self.window.configure(bg="#FFFFFF")
 
         self.window.transient(parent)
@@ -232,6 +234,7 @@ class ViewStudentDialog:
             student_name,
             completed_courses
         )
+        polish_controls(self.window)
 
     def create_form(self, student_id, student_name, completed_courses):
 
@@ -405,6 +408,7 @@ class AddCompletedCourseDialog:
         self.window.grab_set()
 
         self.create_form()
+        polish_controls(self.window)
 
     def create_form(self):
 

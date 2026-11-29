@@ -9,6 +9,7 @@ from .pages.students_page import StudentsPage
 from .pages.courses_page import CoursesPage
 from .pages.enrollments_page import EnrollmentsPage
 from .pages.reports_page import ReportsPage
+from .theme import configure_styles, polish_controls
 
 
 class MainWindow:
@@ -28,6 +29,7 @@ class MainWindow:
         self.root.minsize(720, 480)
 
         self.root.configure(bg="#F1F3F5")
+        configure_styles(self.root)
 
         self.build_layout()
 
@@ -101,3 +103,5 @@ class MainWindow:
             ReportsPage(self.page_container, self.report_service,
                         self.course_service, self.enrollment_service,
                         self.student_service)
+
+        polish_controls(self.page_container)

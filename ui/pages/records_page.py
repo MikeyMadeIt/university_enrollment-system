@@ -1,6 +1,7 @@
 
 import tkinter as tk
 from tkinter import messagebox, ttk
+from ui.theme import style_treeview
 
 
 class RecordsPage:
@@ -86,19 +87,6 @@ class RecordsPage:
             pady=(0, 15)
         )
 
-        style = ttk.Style()
-
-        style.configure(
-            "Reports.Treeview",
-            font=("Arial", 10),
-            rowheight=35
-        )
-
-        style.configure(
-            "Reports.Treeview.Heading",
-            font=("Arial", 10, "bold")
-        )
-
         # Enrollment records table
         columns = (
             "student",
@@ -111,7 +99,7 @@ class RecordsPage:
             columns=columns,
             show="headings",
             height=4,
-            style="Reports.Treeview"
+            style="QCU.Treeview"
         )
 
         self.enrollment_table.heading(
@@ -131,27 +119,29 @@ class RecordsPage:
 
         self.enrollment_table.column(
             "student",
-            width=220,
-            minwidth=120,
-            anchor="w",
-            stretch=True
+            width=170,
+            minwidth=125,
+            stretch=True,
+            anchor="w"
         )
 
         self.enrollment_table.column(
             "course",
-            width=280,
-            minwidth=130,
-            anchor="w",
-            stretch=True
+            width=245,
+            minwidth=160,
+            stretch=True,
+            anchor="w"
         )
 
         self.enrollment_table.column(
             "timestamp",
-            width=175,
-            minwidth=130,
-            anchor="w",
-            stretch=True
+            width=165,
+            minwidth=145,
+            stretch=False,
+            anchor="center"
         )
+        style_treeview(self.enrollment_table, {
+            "student": "w", "course": "w", "timestamp": "center"})
 
         scrollbar = ttk.Scrollbar(tree_frame, orient="vertical",
                                   command=self.enrollment_table.yview)
