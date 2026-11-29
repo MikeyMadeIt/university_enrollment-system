@@ -25,6 +25,7 @@ class Sidebar(tk.Frame):
 
         self.on_navigate = on_navigate
         self.buttons = {}
+        self.outlines = {}
 
         self.build_sidebar()
 
@@ -51,8 +52,13 @@ class Sidebar(tk.Frame):
 
         for page in self.PAGES:
 
+            # A one-pixel frame gives every item a visible border on Tk themes
+            # where Button highlight borders are faint or platform dependent.
+            outline = tk.Frame(self, bg="#3B78A8", padx=1, pady=1)
+            outline.pack(fill="x", padx=10, pady=2)
+
             button = tk.Button(
-                self,
+                outline,
                 text=page,
                 font=("Arial", 10),
                 fg="white",
@@ -61,26 +67,21 @@ class Sidebar(tk.Frame):
                 activeforeground="white",
                 relief="flat",
                 bd=0,
-                highlightthickness=1,
-                highlightbackground="#2369A6",
-                highlightcolor="#FFB56B",
+                highlightthickness=0,
                 anchor="w",
                 padx=16,
-                pady=9,
+                pady=8,
                 cursor="hand2",
                 command=lambda p=page: self.select_page(p)
             )
 
-            button.pack(
-                fill="x",
-                padx=10,
-                pady=2
-            )
+            button.pack(fill="x")
 
             button.bind("<Enter>", lambda _event, p=page: self._set_hover(p, True))
             button.bind("<Leave>", lambda _event, p=page: self._set_hover(p, False))
 
             self.buttons[page] = button
+            self.outlines[page] = outline
 
     def select_page(self, page):
 
@@ -94,16 +95,16 @@ class Sidebar(tk.Frame):
         for page, button in self.buttons.items():
 
             if page == selected_page:
+                self.outlines[page].configure(bg="#FFB56B")
                 button.configure(
                     bg="#FF6800",
-                    highlightbackground="#FFB56B",
                     font=("Arial", 10, "bold")
                 )
 
             else:
+                self.outlines[page].configure(bg="#3B78A8")
                 button.configure(
                     bg="#07549C",
-                    highlightbackground="#2369A6",
                     font=("Arial", 10)
                 )
 

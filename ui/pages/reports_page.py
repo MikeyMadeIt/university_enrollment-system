@@ -25,7 +25,8 @@ class ReportsPage:
                  bg=PAGE, fg=BLUE).pack(anchor="w", padx=25, pady=(25, 5))
         tk.Label(self.frame, text="Review current student, course, enrollment, and capacity data",
                  font=("Arial", 10), bg=PAGE, fg="#555555").pack(anchor="w", padx=25)
-        controls = tk.Frame(self.frame, bg=PAGE)
+        controls = tk.LabelFrame(self.frame, text="Report Controls", bg=PAGE,
+                                 fg=BLUE, padx=8, pady=6)
         controls.pack(fill="x", padx=25, pady=(8, 5))
         filters = tk.Frame(controls, bg=PAGE)
         filters.pack(fill="x", pady=(0, 5))
@@ -75,18 +76,22 @@ class ReportsPage:
         table.grid_rowconfigure(0, weight=1)
         table.grid_columnconfigure(0, weight=1)
 
-        graph = tk.LabelFrame(self.frame, text="Prerequisite algorithm results (live course data)",
+        graph = tk.LabelFrame(self.frame, text="Prerequisite Tools (live course data)",
                               bg=PAGE, fg=BLUE, padx=8, pady=5)
         graph.pack(fill="x", padx=25, pady=(0, 10))
         self.course_code = tk.StringVar()
         values = [course["course_code"] for course in course_service.all()] if course_service else []
+        graph_selection = tk.Frame(graph, bg=PAGE)
+        graph_selection.pack(fill="x")
+        self.course_combo = ttk.Combobox(
+            graph_selection, textvariable=self.course_code, state="readonly", width=16,
+            values=values)
+        self.course_combo.pack(side="left", padx=(0, 6), pady=(0, 4))
         graph_actions = tk.Frame(graph, bg=PAGE)
         graph_actions.pack(fill="x")
-        ttk.Combobox(graph_actions, textvariable=self.course_code, state="readonly", width=12,
-                     values=values).pack(side="left", padx=(0, 5))
-        self._button(graph_actions, "DFS dependents", self.show_dfs).pack(side="left", padx=3)
-        self._button(graph_actions, "BFS levels", self.show_bfs).pack(side="left", padx=3)
-        self._button(graph_actions, "Topological order", self.show_order).pack(side="left", padx=3)
+        self._button(graph_actions, "DFS dependents", self.show_dfs).pack(side="left", padx=(0, 6))
+        self._button(graph_actions, "BFS levels", self.show_bfs).pack(side="left", padx=(0, 6))
+        self._button(graph_actions, "Topological order", self.show_order).pack(side="left")
         self.graph_output = tk.Label(graph, text="Select a course and an operation.",
                                      bg=PAGE, fg="#333333", anchor="w", justify="left",
                                      wraplength=800)
