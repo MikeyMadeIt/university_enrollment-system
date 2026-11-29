@@ -2,7 +2,8 @@
 
 from algorithms.searching import linear_search_students
 from data_structures.student_dictionary import StudentDictionary
-from settings import (CURRENT_ACADEMIC_YEAR, STUDENT_CLASSIFICATIONS, YEAR_LEVELS,
+from settings import (ACADEMIC_PROGRAM_DURATIONS_YEARS, CURRENT_ACADEMIC_YEAR,
+                      STUDENT_CLASSIFICATIONS, YEAR_LEVELS, cohort_label,
                       year_level_for)
 from utils.validators import optional_academic_year
 
@@ -10,7 +11,10 @@ from utils.validators import optional_academic_year
 class StudentService:
     def __init__(self, storage, current_academic_year=CURRENT_ACADEMIC_YEAR):
         self.storage = storage
-        self.current_academic_year = int(current_academic_year)
+        try:
+            self.current_academic_year = int(current_academic_year)
+        except (TypeError, ValueError):
+            self.current_academic_year = None
         self.students = StudentDictionary()
         for row in storage.load("students.json", []):
             if not isinstance(row, dict):
@@ -24,44 +28,51 @@ class StudentService:
             last = self._text(row.get("last_name"))
             old_name = self._text(row.get("name"))
             if not first and old_name:
-                # Safe compatibility migration: retain the original combined
-                # name and split on whitespace only when explicit parts lack.
-                pieces = old_name.split()
-                first = pieces[0]
-                last = pieces[-1] if len(pieces) > 1 else ""
-                middle = " ".join(pieces[1:-1])
-            name = self._full_name(first, middle, last) or old_name
+                first, middle, last = self._split_legacy_name(old_name)
+            # Preserve the exact legacy display name on load. Explicit edits
+            # use the new first/middle/last fields to build the formatted name.
+            name = old_name or self._full_name(first, middle, last)
             if not name or not self.students.add_student(sid, name):
                 continue
             student = self.students.get_student(sid)
+            raw_admission = row.get("admission_year", row.get("cohort_year"))
+            admission = self._year(raw_admission)
             student.update({
                 "first_name": first,
                 "middle_name": middle,
                 "last_name": last,
                 "email": self._text(row.get("email")),
-                "cohort_year": self._year(row.get("cohort_year", row.get("admission_year"))),
+                "admission_year": admission,
                 "academic_program": self._text(row.get("academic_program")),
                 "year_level": self._text(row.get("year_level")),
                 "classification": self._text(row.get("classification")) or "Regular",
             })
-            if not student["year_level"] and student["cohort_year"]:
+            if not student["year_level"] and student["admission_year"]:
                 student["year_level"] = year_level_for(
-                    student["cohort_year"], self.current_academic_year)
+                    student["admission_year"], self.current_academic_year)
             completed = row.get("completed_courses", [])
+            if isinstance(completed, str):
+                completed = [code.strip() for code in completed.split(",")]
             if isinstance(completed, (list, tuple, set)):
                 for code in completed:
                     if str(code).strip():
                         self.students.add_completed_course(sid, str(code).strip().upper())
+            known = {"student_id", "id", "name", "first_name", "middle_name", "last_name",
+                     "email", "admission_year", "cohort_year", "academic_program",
+                     "year_level", "classification", "completed_courses"}
+            student.update({key: value for key, value in row.items() if key not in known})
+            if raw_admission not in (None, "") and admission is None:
+                student["legacy_admission_year"] = raw_admission
 
     @staticmethod
     def _text(value):
         return value.strip() if isinstance(value, str) else ""
 
-    @staticmethod
-    def _year(value):
+    def _year(self, value):
         try:
             year = int(value)
-            return year if 1900 <= year <= 2200 else None
+            upper = self.current_academic_year if self.current_academic_year is not None else 2200
+            return year if 1900 <= year <= upper else None
         except (TypeError, ValueError):
             return None
 
@@ -69,8 +80,21 @@ class StudentService:
     def _full_name(first, middle, last):
         return " ".join(part for part in (first, middle, last) if part).strip()
 
+    @staticmethod
+    def _split_legacy_name(name):
+        """Split common legacy 'Last, First Middle' or 'First Middle Last' names."""
+        if "," in name:
+            last, given = name.split(",", 1)
+            parts = given.strip().split()
+            return (parts[0] if parts else "", " ".join(parts[1:]), last.strip())
+        parts = name.split()
+        if not parts:
+            return "", "", ""
+        return parts[0], " ".join(parts[1:-1]), parts[-1] if len(parts) > 1 else ""
+
     def add(self, student_id, name=None, email="", completed=None, *,
-            first_name=None, middle_name="", last_name=None, cohort_year=None,
+            first_name=None, middle_name="", last_name=None, admission_year=None,
+            cohort_year=None,
             academic_program="", year_level=None, classification="Regular"):
         sid = (student_id or "").strip().upper()
         first = self._text(first_name)
@@ -88,7 +112,13 @@ class StudentService:
             middle = " ".join(pieces[1:-1])
         if not sid or not full_name:
             raise ValueError("Student ID and first/last name are required")
-        admission = optional_academic_year(cohort_year)
+        if admission_year not in (None, "") and cohort_year not in (None, ""):
+            if str(admission_year) != str(cohort_year):
+                raise ValueError("Provide Admission Year only once")
+        admission = optional_academic_year(
+            admission_year if admission_year not in (None, "") else cohort_year)
+        if admission is not None and self.current_academic_year is not None and admission > self.current_academic_year:
+            raise ValueError("Admission Year cannot be later than the current academic year")
         if classification not in STUDENT_CLASSIFICATIONS:
             raise ValueError("Select a valid student classification")
         if not self.students.add_student(sid, full_name):
@@ -97,7 +127,7 @@ class StudentService:
             year_level_for(admission, self.current_academic_year) if admission else "")
         self.students.get_student(sid).update({
             "first_name": first, "middle_name": middle, "last_name": last,
-            "email": self._text(email), "cohort_year": admission,
+            "email": self._text(email), "admission_year": admission,
             "academic_program": self._text(academic_program),
             "year_level": level,
             "classification": self._text(classification) or "Regular",
@@ -121,23 +151,29 @@ class StudentService:
                     "year_level", "classification"):
             if key in changes:
                 current[key] = self._text(changes[key])
-        if "cohort_year" in changes:
-            current["cohort_year"] = optional_academic_year(changes["cohort_year"])
+        if "cohort_year" in changes and "admission_year" not in changes:
+            changes["admission_year"] = changes.pop("cohort_year")
+        if "admission_year" in changes:
+            current["admission_year"] = optional_academic_year(changes["admission_year"])
+            if (current["admission_year"] is not None
+                    and self.current_academic_year is not None
+                    and current["admission_year"] > self.current_academic_year):
+                raise ValueError("Admission Year cannot be later than the current academic year")
         if not current["first_name"] or not current["last_name"]:
             raise ValueError("First name and last name are required")
         if current["classification"] not in STUDENT_CLASSIFICATIONS:
             raise ValueError("Select a valid student classification")
         if current["year_level"] and current["year_level"] not in YEAR_LEVELS:
             raise ValueError("Select a valid current year level")
-        if "year_level" not in changes and current["cohort_year"]:
-            current["year_level"] = year_level_for(current["cohort_year"],
+        if "year_level" not in changes and current["admission_year"]:
+            current["year_level"] = year_level_for(current["admission_year"],
                                                     self.current_academic_year)
         previous = {key: value for key, value in self.students.get_student(sid).items()
                     if key != "completed_courses"}
         self.students.update_student(sid, name=self._full_name(
             current["first_name"], current["middle_name"], current["last_name"]),
             **{key: current[key] for key in ("first_name", "middle_name", "last_name",
-                                             "email", "cohort_year", "academic_program",
+                                             "email", "admission_year", "academic_program",
                                              "year_level", "classification")})
         try:
             self._persist()
@@ -165,7 +201,8 @@ class StudentService:
         sid = (student_id or "").strip().upper()
         active = self.storage.load("enrollments.json", [])
         if any(isinstance(row, dict)
-               and str(row.get("student_id", "")).strip().upper() == sid
+               and str(row.get("student_id", row.get("student_id_number", row.get("id", ""))))
+               .strip().upper() == sid
                for row in active):
             raise ValueError(f"Student {sid} has active enrollments; drop them before deletion")
         previous = self.students.get_student(sid)
@@ -187,18 +224,25 @@ class StudentService:
         row = self.students.get_student(sid)
         if row is None:
             return None
-        return {"student_id": sid, "name": row["name"],
+        result = {key: value for key, value in row.items()
+                  if key not in {"completed_courses", "name", "first_name", "middle_name",
+                                 "last_name", "email", "admission_year", "academic_program",
+                                 "year_level", "classification"}}
+        admission = row.get("admission_year", row.get("cohort_year"))
+        program = row.get("academic_program", "")
+        duration = ACADEMIC_PROGRAM_DURATIONS_YEARS.get(program)
+        result.update({"student_id": sid, "name": row["name"],
                 "first_name": row.get("first_name", ""),
                 "middle_name": row.get("middle_name", ""),
                 "last_name": row.get("last_name", ""),
                 "email": row.get("email", ""),
-                "cohort_year": row.get("cohort_year"),
-                "cohort": (f"{row['cohort_year']}-{row['cohort_year'] + 4}"
-                           if row.get("cohort_year") else ""),
-                "academic_program": row.get("academic_program", ""),
+                "admission_year": admission,
+                "cohort_period": cohort_label(admission, duration),
+                "academic_program": program,
                 "year_level": row.get("year_level", ""),
                 "classification": row.get("classification", "Regular"),
-                "completed_courses": list(row["completed_courses"])}
+                "completed_courses": sorted(row["completed_courses"])})
+        return result
 
     def all(self):
         return [self.get(sid) for sid in self.students.get_all_student()]
@@ -211,7 +255,12 @@ class StudentService:
         return results[0] if results else None
 
     def _persist(self):
-        self.storage.save("students.json", self.all())
+        rows = []
+        for student in self.all():
+            row = dict(student)
+            row.pop("cohort_period", None)  # Derived display value, not source data.
+            rows.append(row)
+        self.storage.save("students.json", rows)
 
     # Compatibility methods used by the original page wiring and workflow tests.
     def add_student(self, student_id, name, email=""):

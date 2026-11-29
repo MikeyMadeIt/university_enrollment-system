@@ -1,29 +1,74 @@
-{
-  "2026-001": {
+[
+  {
+    "student_id": "2026-001",
     "name": "Lopez, Dhan Paul",
+    "first_name": "Dhan",
+    "middle_name": "Paul",
+    "last_name": "Lopez",
+    "email": "",
+    "admission_year": null,
+    "academic_program": "",
+    "year_level": "",
+    "classification": "Regular",
     "completed_courses": [
       "CS101"
     ]
   },
-  "2026-002": {
+  {
+    "student_id": "2026-002",
     "name": "Santos, Maria",
+    "first_name": "Maria",
+    "middle_name": "",
+    "last_name": "Santos",
+    "email": "",
+    "admission_year": null,
+    "academic_program": "",
+    "year_level": "",
+    "classification": "Regular",
     "completed_courses": []
   },
-  "25-0542": {
+  {
+    "student_id": "25-0542",
     "name": "Carillo, Felix L.",
+    "first_name": "Felix",
+    "middle_name": "L.",
+    "last_name": "Carillo",
+    "email": "",
+    "admission_year": null,
+    "academic_program": "",
+    "year_level": "",
+    "classification": "Regular",
     "completed_courses": [
-      "CS101",
-      "IT101"
+      "IT101",
+      "CS101"
     ]
   },
-  "25-0543": {
+  {
+    "student_id": "25-0543",
     "name": "Ricamata, Michael",
+    "first_name": "Michael",
+    "middle_name": "",
+    "last_name": "Ricamata",
+    "email": "",
+    "admission_year": null,
+    "academic_program": "",
+    "year_level": "",
+    "classification": "Regular",
     "completed_courses": [
       "CS101"
     ]
   },
-  "25-0615": {
+  {
+    "student_id": "25-0615",
     "name": "Lopez, John Doe",
+    "first_name": "John",
+    "middle_name": "Doe",
+    "last_name": "Lopez",
+    "email": "",
+    "admission_year": null,
+    "academic_program": "",
+    "year_level": "",
+    "classification": "Regular",
     "completed_courses": []
   }
-}
+]

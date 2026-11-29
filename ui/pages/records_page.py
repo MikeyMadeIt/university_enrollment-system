@@ -131,54 +131,54 @@ class RecordsPage:
 
         self.enrollment_table.column(
             "student",
-            width=250,
-            minwidth=150,
+            width=220,
+            minwidth=120,
             anchor="w",
             stretch=True
         )
 
         self.enrollment_table.column(
             "course",
-            width=350,
-            minwidth=200,
+            width=280,
+            minwidth=130,
             anchor="w",
             stretch=True
         )
 
         self.enrollment_table.column(
             "timestamp",
-            width=200,
-            minwidth=150,
+            width=175,
+            minwidth=130,
             anchor="w",
             stretch=True
         )
 
-        # Vertical scrollbar only
-        scrollbar = ttk.Scrollbar(
-            tree_frame,
-            orient="vertical",
-            command=self.enrollment_table.yview
-        )
-
-        self.enrollment_table.configure(
-            yscrollcommand=scrollbar.set
-        )
-
-        self.enrollment_table.pack(
-            side="left",
-            fill="x",
-            expand=True
-        )
-        scrollbar.pack(
-            side="right",
-            fill="y"
-        )
+        scrollbar = ttk.Scrollbar(tree_frame, orient="vertical",
+                                  command=self.enrollment_table.yview)
+        xscrollbar = ttk.Scrollbar(tree_frame, orient="horizontal",
+                                   command=self.enrollment_table.xview)
+        self.enrollment_table.configure(yscrollcommand=scrollbar.set,
+                                        xscrollcommand=xscrollbar.set)
+        self.enrollment_table.grid(row=0, column=0, sticky="nsew")
+        scrollbar.grid(row=0, column=1, sticky="ns")
+        xscrollbar.grid(row=1, column=0, sticky="ew")
+        tree_frame.grid_rowconfigure(0, weight=1)
+        tree_frame.grid_columnconfigure(0, weight=1)
+        self.empty_records_label = tk.Label(
+            tree_frame, text="No active enrollment records yet.",
+            font=("Arial", 10), bg="#FFFFFF", fg="#666666")
+        if not self.enrollment_records:
+            self.empty_records_label.place(relx=0.5, rely=0.5, anchor="center")
 
         self._populate_records()
 
     def _populate_records(self):
         self.enrollment_table.delete(*self.enrollment_table.get_children())
-        for record in self.enrollment_records:
+        if self.enrollment_records:
+            self.empty_records_label.place_forget()
+        else:
+            self.empty_records_label.place(relx=0.5, rely=0.5, anchor="center")
+        for index, record in enumerate(self.enrollment_records):
 
             student_text = (
                 f"{record['student_id']} - "
@@ -193,7 +193,7 @@ class RecordsPage:
             self.enrollment_table.insert(
                 "",
                 "end",
-                iid=f"{record['student_id']}::{record['course_code']}",
+                iid=f"{record['student_id']}::{record['course_code']}::{index}",
                 values=(
                     student_text,
                     course_text,
@@ -404,10 +404,16 @@ class RecordsPage:
             text=f"Student: {student_name}"
         )
 
+        if not student_records:
+            tk.Label(self.course_result_frame,
+                     text="No active enrollment records for this student.",
+                     font=("Arial", 10), bg="#FFFFFF", fg="#666666").pack(
+                         anchor="w", padx=8, pady=8)
+
         # Display all courses actually recorded for this student.
         for record in student_records:
             course = self.course_service.get(record["course_code"])
-            course_name = course["title"] if course else "Unknown course"
+            course_name = course["title"] if course else f"Missing course record ({record['course_code']})"
             course_text = f"{record['course_code']} - {course_name}"
 
             course_frame = tk.Frame(
@@ -440,6 +446,8 @@ class RecordsPage:
             course = self.course_service.get(enrollment["course_code"])
             self.enrollment_records.append({
                 **enrollment,
-                "student_name": student["name"] if student else "Unknown student",
-                "course_name": course["title"] if course else "Unknown course",
+                "student_name": (student["name"] if student else
+                                 f"Missing student record ({enrollment['student_id']})"),
+                "course_name": (course["title"] if course else
+                                f"Missing course record ({enrollment['course_code']})"),
             })

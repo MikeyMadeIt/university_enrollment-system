@@ -31,6 +31,7 @@ class IntegrityService:
             seen_students.add(sid)
         raw_courses = self.storage.load("courses.json", [])
         seen_courses = set()
+        persisted_rosters = {}
         for row in raw_courses:
             if not isinstance(row, dict) or not (row.get("course_code") or row.get("code")):
                 report("invalid_course", "Course row is malformed")
@@ -46,6 +47,14 @@ class IntegrityService:
             if capacity <= 0 or not (row.get("title") or row.get("name")):
                 report("invalid_course", f"Course {code} has an invalid title or capacity",
                        course_code=code)
+            if "enrolled" in row:
+                roster = row["enrolled"]
+                if isinstance(roster, (list, tuple, set)):
+                    persisted_rosters[code] = {str(sid).strip().upper() for sid in roster
+                                               if str(sid).strip()}
+                else:
+                    report("invalid_course_roster", f"Course {code} has an invalid enrolled roster",
+                           course_code=code)
         raw = self.storage.load("enrollments.json", [])
         graph = self.courses.prerequisite_graph()
         seen = set()
@@ -55,8 +64,8 @@ class IntegrityService:
             if not isinstance(row, dict):
                 report("invalid_enrollment", "Enrollment row is not an object")
                 continue
-            sid = str(row.get("student_id", "")).strip().upper()
-            code = str(row.get("course_code", "")).strip().upper()
+            sid = str(row.get("student_id", row.get("student_id_number", row.get("id", "")))).strip().upper()
+            code = str(row.get("course_code", row.get("course_code_id", row.get("course", "")))).strip().upper()
             pair = (sid, code)
             if pair in seen:
                 report("duplicate_enrollment", f"Duplicate enrollment for {sid} in {code}",
@@ -87,8 +96,7 @@ class IntegrityService:
                        f"{course['capacity']}", course_code=code, count=count,
                        capacity=course["capacity"])
 
-        active_pairs = {(row["student_id"], row["course_code"])
-                        for row in self.enrollments.all()}
+        active_pairs = set(self.enrollments.enrollments.enrollments)
         for pair in sorted(persisted_pairs - active_pairs):
             report("orphaned_enrollment", f"Persisted enrollment {pair[0]}/{pair[1]} "
                    "was excluded from active records", student_id=pair[0], course_code=pair[1])
@@ -106,6 +114,13 @@ class IntegrityService:
                 if prereq not in course_rows:
                     report("invalid_prerequisite", f"{code} references missing prerequisite {prereq}",
                            course_code=code, prerequisite=prereq)
+        for code, roster in persisted_rosters.items():
+            expected = {sid for sid, ccode in persisted_pairs
+                        if ccode == code and sid in student_ids}
+            if roster != expected:
+                report("persisted_roster_mismatch",
+                       f"Saved course roster for {code} differs from enrollment records",
+                       course_code=code, roster=sorted(roster), expected=sorted(expected))
         try:
             self.courses.prerequisite_order()
         except ValueError as exc:

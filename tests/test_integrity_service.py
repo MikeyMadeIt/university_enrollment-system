@@ -15,7 +15,7 @@ def test_integrity_check_reports_inconsistent_persisted_records(tmp_path):
         {"course_code": "CS101", "title": "Intro", "capacity": 1,
          "prerequisites": ["MISSING"]},
         {"course_code": "CS102", "title": "Advanced", "capacity": 1,
-         "prerequisites": ["CS101"]},
+         "prerequisites": ["CS101"], "enrolled": []},
         {"course_code": "CS103", "title": "Cycle A", "capacity": 2,
          "prerequisites": ["CS104"]},
         {"course_code": "CS104", "title": "Cycle B", "capacity": 2,
@@ -23,6 +23,7 @@ def test_integrity_check_reports_inconsistent_persisted_records(tmp_path):
     ])
     storage.save("enrollments.json", [
         {"student_id": "S1", "course_code": "CS101", "timestamp": "1"},
+        {"student_id": "S1", "course_code": "CS102", "timestamp": "valid but prerequisite-violating"},
         {"student_id": "S1", "course_code": "CS101", "timestamp": "2"},
         {"student_id": "S2", "course_code": "CS101", "timestamp": "3"},
         {"student_id": "S9", "course_code": "CS102", "timestamp": "4"},
@@ -34,6 +35,8 @@ def test_integrity_check_reports_inconsistent_persisted_records(tmp_path):
     enrollments = EnrollmentService(storage, students, courses)
     # Simulate an independently corrupted in-memory roster / transaction list.
     courses.courses.get_course("CS102")["enrolled"].add("S2")
+    courses.courses.get_course("CS102")["enrolled"].add("NOT-ACTIVE")
+    enrollments.enrollments.add_enrollment("S2", "CS102")
     enrollments.records.records.append({
         "student_id": "S2", "course_code": "CS102", "timestamp": "extra",
     })
@@ -43,5 +46,5 @@ def test_integrity_check_reports_inconsistent_persisted_records(tmp_path):
     assert {
         "duplicate_enrollment", "missing_student", "missing_course",
         "capacity_violation", "roster_mismatch", "missing_enrollment_record",
-        "invalid_prerequisite", "prerequisite_cycle",
+        "persisted_roster_mismatch", "invalid_prerequisite", "prerequisite_cycle",
     } <= codes

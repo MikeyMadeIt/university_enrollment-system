@@ -13,8 +13,8 @@ use the fields below. Loaders also accept documented older aliases.
 | `last_name` | string | Student last name. |
 | `name` | string | Combined display name retained for compatibility/search. Legacy records may contain only this field. |
 | `email` | string | Optional contact email. |
-| `cohort_year` | integer or null | Admission/cohort start year. Legacy alias: `admission_year`. |
-| `cohort` | derived string | Expected period, such as `2025-2029`; calculated from start year plus four years and not separately authoritative. |
+| `admission_year` | integer or null | Calendar year the student first entered the university. Legacy alias: `cohort_year`. |
+| `cohort_period` | derived string | Expected program period, shown only when that program's duration is configured in `settings.py`; not persisted. |
 | `academic_program` | string | Selected program name; options come from `settings.py`. |
 | `year_level` | string | Current year-level label, estimated or corrected by registrar. |
 | `classification` | string | `Regular` or `Irregular`. |
@@ -33,7 +33,7 @@ checker before being edited.
 | `title` | string | Course title. Legacy alias: `name`. |
 | `capacity` | positive integer | Maximum number of active registrations. |
 | `prerequisites` | array of course codes | Required previously completed courses. |
-| `enrolled` | in-memory set | Derived roster; not persisted in the catalog file. |
+| `enrolled` | array in JSON / set in memory | Cached roster rebuilt from active enrollments. `enrollments.json` is authoritative. |
 | `enrolled_count` | derived integer | Current active roster size. |
 | `available_slots` | derived integer | `capacity - enrolled_count`. |
 | `enrollment_percent` | derived number | Enrollment divided by capacity times 100. |
@@ -53,5 +53,14 @@ a historical drop log.
 ## System settings
 
 `settings.py` stores `CURRENT_ACADEMIC_YEAR`, configurable initial academic
-program options, classification options, and year-level labels. The current
-academic year is represented by its starting year (2026 means 2026–2027).
+program options, optional known program durations, classification options, and
+year-level labels. The current academic year is represented by its starting
+year (2026 means 2026–2027). Expected year level is the difference between
+admission year and current academic-year start, capped at the configured labels;
+the registrar can correct it. The estimate does not account for interruption,
+transfer credit, or program policy.
+
+Legacy student/course dictionaries keyed by ID/code are normalized to arrays
+when loaded. The first save backs up the source as `<filename>.bak` before
+writing the canonical array format. Unknown record fields are preserved by the
+service layer where possible. Corrupt or unrecognized files are not overwritten.

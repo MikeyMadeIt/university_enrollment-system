@@ -71,14 +71,14 @@ def test_init_skips_malformed_rows(tmp_path):
     assert [c["course_code"] for c in service.all()] == ["GOOD"]
 
 
-def test_init_ignores_prerequisites_that_are_not_a_list(tmp_path):
+def test_init_normalizes_comma_separated_prerequisites(tmp_path):
     storage = JsonStorage(str(tmp_path))
     storage.save("courses.json", [{
         "course_code": "CS101", "title": "Intro", "capacity": 5,
         "prerequisites": "CS100",
     }])
     service = CourseService(storage)
-    assert service.get("CS101")["prerequisites"] == []
+    assert service.get("CS101")["prerequisites"] == ["CS100"]
 
 
 # ---------- add() ----------
@@ -124,7 +124,7 @@ def test_add_saves_to_json(tmp_path):
     rows = storage.load("courses.json", [])
     assert rows == [{
         "course_code": "CS101", "title": "Intro",
-        "capacity": 30, "prerequisites": [],
+        "capacity": 30, "prerequisites": [], "enrolled": [],
     }]
 
 

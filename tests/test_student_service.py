@@ -113,13 +113,13 @@ def test_init_email_that_is_not_text_becomes_empty(tmp_path):
     assert service.get("S1")["email"] == ""
 
 
-def test_init_completed_courses_that_is_not_a_list_becomes_empty(tmp_path):
+def test_init_normalizes_comma_separated_completed_courses(tmp_path):
     storage = JsonStorage(str(tmp_path))
     storage.save("students.json", [
         {"student_id": "S1", "name": "Alice", "completed_courses": "CS101"},
     ])
     service = StudentService(storage)
-    assert service.get("S1")["completed_courses"] == []
+    assert service.get("S1")["completed_courses"] == ["CS101"]
 
 
 # ---------- add() ----------
@@ -130,6 +130,23 @@ def test_add_normal_returns_student(tmp_path):
     assert student["name"] == "Alice"
     assert student["email"] == ""
     assert student["completed_courses"] == []
+
+
+def test_admission_year_estimates_level_from_central_academic_year(tmp_path):
+    _, service = make_service(tmp_path)
+    student = service.add("S1", first_name="Alex", last_name="Student",
+                          admission_year=2025)
+    assert student["admission_year"] == 2025
+    assert student["year_level"] == "Second Year"
+    assert student["cohort_period"] == ""
+
+
+def test_missing_academic_year_setting_does_not_estimate_level(tmp_path):
+    storage = JsonStorage(str(tmp_path))
+    service = StudentService(storage, current_academic_year=None)
+    student = service.add("S1", first_name="Alex", last_name="Student",
+                          admission_year=2025)
+    assert student["year_level"] == ""
 
 
 def test_add_cleans_id_and_name(tmp_path):

@@ -68,9 +68,17 @@ on student records and do not count as active enrollments. Before overwriting an
 existing valid JSON file, storage writes a `.bak` copy and then replaces the file
 atomically. Unreadable JSON is not silently overwritten.
 
-Edit `CURRENT_ACADEMIC_YEAR` and `ACADEMIC_PROGRAMS` in `settings.py` to adjust
-the local configuration. The initial program choices are examples for the case
-study and are not represented as a verified complete QCU catalog.
+The runtime supports recognized legacy keyed student/course JSON and converts
+it safely to the current record-array format when saved, with a `.bak` copy of
+the original. The current checked-in dataset has five students, three courses,
+and seven active enrollments, preserved from the existing project dataset. No
+seed script populates runtime data. The separate historical CSV under `data/`
+is not loaded at startup.
+
+Edit `CURRENT_ACADEMIC_YEAR`, `ACADEMIC_PROGRAMS`, and (only for confirmed
+program lengths) `ACADEMIC_PROGRAM_DURATIONS_YEARS` in `settings.py`. Admission
+Year is the year the student first entered the university; the Expected Cohort
+Period is derived only if a program duration is configured.
 
 See [SYSTEM_USER_GUIDE.md](docs/SYSTEM_USER_GUIDE.md),
 [SYSTEM_OVERVIEW.md](docs/SYSTEM_OVERVIEW.md), and

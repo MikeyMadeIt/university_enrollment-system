@@ -28,15 +28,23 @@ class EnrollmentService:
         self.course_service = course_service
         self.enrollments = EnrollmentSet()
         self.records = EnrollmentList()
+        self.course_service.reset_rosters()
         course_counts = {}
         seen_pairs = set()
         for row in storage.load("enrollments.json", []):
             if not isinstance(row, dict):
                 continue
-            sid = str(row.get("student_id", "")).strip().upper()
-            code = str(row.get("course_code", "")).strip().upper()
+            sid = str(row.get("student_id", row.get("student_id_number", row.get("id", "")))).strip().upper()
+            code = str(row.get("course_code", row.get("course_code_id", row.get("course", "")))).strip().upper()
+            timestamp = row.get("timestamp", row.get("enrolled_at", row.get("date", "")))
             pair = (sid, code)
-            if not sid or not code or pair in seen_pairs:
+            if not sid or not code:
+                continue
+            normalized = self._normalize_record(row, sid, code, timestamp)
+            if pair in seen_pairs:
+                # Keep duplicate source rows visible and backed up on the next
+                # save, while the set remains the unique active index.
+                self.records.records.append(normalized)
                 continue
             seen_pairs.add(pair)
             student_exists = self.student_service.get(sid) is not None
@@ -44,13 +52,14 @@ class EnrollmentService:
             # Keep well-formed orphan rows visible to reports and integrity
             # diagnostics, but only valid references enter active indexes.
             if not student_exists or not course_exists:
-                self.records.add_record(sid, code, row.get("timestamp"))
+                self.records.records.append(self._normalize_record(row, sid, code, timestamp))
                 continue
             capacity = self.course_service.get(code)["capacity"]
             if course_counts.get(code, 0) >= capacity:
+                self.records.records.append(normalized)
                 continue
             self.enrollments.add_enrollment(sid, code)
-            self.records.add_record(sid, code, row.get("timestamp"))
+            self.records.records.append(normalized)
             self.course_service.courses.enroll_student(code, sid)
             course_counts[code] = course_counts.get(code, 0) + 1
 
@@ -96,6 +105,13 @@ class EnrollmentService:
             raise
         return record
 
+    @staticmethod
+    def _normalize_record(row, student_id, course_code, timestamp):
+        record = dict(row)
+        record.update({"student_id": student_id, "course_code": course_code,
+                       "timestamp": timestamp})
+        return record
+
     def drop(self, student_id, course_code):
         sid, code = (student_id or "").strip().upper(), (course_code or "").strip().upper()
         old_records = list(self.records.get_all_records())
@@ -120,8 +136,9 @@ class EnrollmentService:
         for code in codes:
             self.enrollments.remove_enrollment(sid, code)
             self.course_service.courses.drop_student(code, sid)
-        self.records.records[:] = [r for r in self.records.get_all_records() if r["student_id"] != sid]
-        if codes:
+        self.records.records[:] = [r for r in self.records.get_all_records()
+                                    if r["student_id"] != sid]
+        if codes or len(self.records.records) != len(old_records):
             try:
                 self._persist()
             except Exception:
@@ -152,6 +169,9 @@ class EnrollmentService:
     def count_for_course(self, course_code):
         return len(self.enrollments.get_students_of_course((course_code or "").strip().upper()))
 
+    def count_active(self):
+        return len(self.enrollments.enrollments)
+
     def count_for_student(self, student_id):
         return len(self.enrollments.get_courses_of_student((student_id or "").strip().upper()))
 
@@ -170,6 +190,41 @@ class EnrollmentService:
     def reload(self):
         self.__init__(self.storage, self.student_service, self.course_service)
 
+    def orphaned_records(self):
+        """Return persisted records whose student or course reference is missing."""
+        students = {row["student_id"] for row in self.student_service.all()}
+        courses = {row["course_code"] for row in self.course_service.all()}
+        result = []
+        for row in self.storage.load("enrollments.json", []):
+            if not isinstance(row, dict):
+                continue
+            sid = str(row.get("student_id", row.get("student_id_number", row.get("id", "")))).strip().upper()
+            code = str(row.get("course_code", row.get("course_code_id", row.get("course", "")))).strip().upper()
+            if sid and code and (sid not in students or code not in courses):
+                result.append(row)
+        return result
+
+    def cleanup_orphaned_records(self):
+        """Remove only orphaned rows, after the caller confirms; save makes a backup."""
+        raw = self.storage.load("enrollments.json", [])
+        # Compare by normalized identity because JSON loads produce fresh dicts.
+        students = {row["student_id"] for row in self.student_service.all()}
+        courses = {row["course_code"] for row in self.course_service.all()}
+        remaining = []
+        removed = 0
+        for row in raw:
+            if isinstance(row, dict):
+                sid = str(row.get("student_id", row.get("student_id_number", row.get("id", "")))).strip().upper()
+                code = str(row.get("course_code", row.get("course_code_id", row.get("course", "")))).strip().upper()
+                if sid and code and (sid not in students or code not in courses):
+                    removed += 1
+                    continue
+            remaining.append(row)
+        if removed:
+            self.storage.save("enrollments.json", remaining)
+            self.reload()
+        return removed
+
     def prerequisite_dfs(self, course_code):
         return dfs(self.course_service.prerequisite_graph(), course_code.strip().upper())
 
@@ -183,4 +238,12 @@ class EnrollmentService:
         return topological_sort(self.course_service.prerequisite_graph())
 
     def _persist(self):
+        previous = self.storage.load("enrollments.json", [])
         self.storage.save("enrollments.json", self.all())
+        try:
+            self.course_service.persist_catalog()
+        except Exception:
+            # Enrollment rows are the source of truth. Roll their file back if
+            # the derived saved roster cache could not be updated.
+            self.storage.save("enrollments.json", previous)
+            raise

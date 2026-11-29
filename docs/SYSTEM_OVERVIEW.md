@@ -53,9 +53,13 @@ services enforce rules and use the repository's dictionaries, set, list, and
 algorithm modules. Services persist records through `JsonStorage`.
 
 `students.json` stores student identity/profile and completed-course history.
-`courses.json` stores catalog fields and prerequisite codes. `enrollments.json`
-stores active student/course pairs and timestamps. This enrollment file is the
+`courses.json` stores catalog fields, prerequisite codes, and a roster cache.
+`enrollments.json` stores active student/course pairs and timestamps and is the
 source of truth for active rosters; course enrolled sets are derived in memory.
+Recognized legacy student/course keyed dictionaries are normalized on load and
+backed up as `.bak` before their first canonical list save. Invalid JSON is
+reported by storage/integrity diagnostics and is never replaced with an empty
+collection.
 At load time, invalid student/course references, duplicates, and entries beyond
 capacity are excluded from active structures. The integrity checker inspects
 persisted rows to report those issues rather than treating excluded rows as

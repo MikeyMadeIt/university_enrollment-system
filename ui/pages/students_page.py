@@ -243,6 +243,9 @@ class StudentsPage:
         xscrollbar.grid(row=1, column=0, sticky="ew")
         tree_frame.grid_rowconfigure(0, weight=1)
         tree_frame.grid_columnconfigure(0, weight=1)
+        self.empty_students_label = tk.Label(
+            tree_frame, text="No student records yet. Register a student to begin.",
+            font=("Arial", 10), bg="#FFFFFF", fg="#666666")
 
         self.student_tree.bind(
             "<Double-1>",
@@ -316,6 +319,15 @@ class StudentsPage:
             self.student_tree.delete(item)
 
         entries = students.values() if isinstance(students, dict) else students
+        entries = list(entries)
+        if entries:
+            self.empty_students_label.place_forget()
+        else:
+            self.empty_students_label.config(
+                text=("No student records yet. Register a student to begin."
+                      if not self.student_service.all() else
+                      "No students match this search."))
+            self.empty_students_label.place(relx=0.5, rely=0.5, anchor="center")
         for details in entries:
             student_id = details.get("student_id", "")
 

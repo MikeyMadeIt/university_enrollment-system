@@ -40,19 +40,29 @@ student portal.
 ## Register a student
 
 1. Open Students and choose **+ Add Student**.
-2. Enter a unique student ID, first and last name, and optional middle name and
-   email.
-3. Select an academic program, current year level, and Regular/Irregular
-   classification. Program choices are configured in `settings.py`.
-4. Enter the cohort/admission year. If year level is blank, the system estimates
-   it from the centrally configured current academic year. The registrar can
-   select a different year level where needed.
-5. Submit. Search by ID, first name, or surname to confirm the record.
+2. Enter a unique student ID and first and last name. Middle name and email are
+   optional.
+3. Admission Year means the calendar year the student first enrolled (for
+   example, `2026`), not the current academic year or a four-year range. The
+   form labels this field optional and validates a provided value.
+4. Select an academic program, current year level, and Regular/Irregular
+   classification. Program choices are configurable examples in `settings.py`,
+   not an official verified QCU catalog.
+5. `CURRENT_ACADEMIC_YEAR` is the central current academic-year start (currently
+   `2026`, displayed as `2026-2027`). When configured and Admission Year is
+   provided, the form estimates year level from their year difference; the
+   registrar can correct it. If the setting is unavailable, no level is
+   estimated and the registrar must select one.
+6. An Expected Cohort Period is displayed only when that program's duration is
+   explicitly configured in `ACADEMIC_PROGRAM_DURATIONS_YEARS`. No duration is
+   assumed by default.
+7. Submit. Search by ID, first name, or surname to confirm the record.
 
 Legacy records with a combined `name` are loaded and split into first/middle/last
 parts where possible. The original display name and completed-course set are
-retained. Cohort-year calculation is an estimate and does not account for leave,
-accelerated study, program duration changes, or academic standing policy.
+retained. Year-level calculation is an estimate and does not account for leave,
+accelerated study, program duration changes, transfer credit, or academic
+standing policy.
 
 ## Manage courses
 
@@ -100,4 +110,5 @@ comma-separated copy to a location selected in the dialog.
   discard them.
 - **Unreadable JSON / integrity issue:** stop editing the affected records and
   inspect the named JSON file and its `.bak` copy. Storage refuses to overwrite
-  an unreadable existing file.
+  an unreadable existing file. Recognized legacy student/course dictionaries are
+  normalized on load and backed up on their first canonical save.

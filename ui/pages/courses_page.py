@@ -227,6 +227,11 @@ class CoursesPage:
         xscrollbar.grid(row=1, column=0, sticky="ew")
         tree_frame.grid_rowconfigure(0, weight=1)
         tree_frame.grid_columnconfigure(0, weight=1)
+        self.empty_courses_label = tk.Label(
+            tree_frame, text="No courses in the catalog yet. Add a course to begin.",
+            font=("Arial", 10), bg="#FFFFFF", fg="#666666")
+        if not self.courses:
+            self.empty_courses_label.place(relx=0.5, rely=0.5, anchor="center")
 
         # Double-click event
         self.course_tree.bind(
@@ -329,6 +334,14 @@ class CoursesPage:
     def display_courses(self, courses):
         for item in self.course_tree.get_children():
             self.course_tree.delete(item)
+        if courses:
+            self.empty_courses_label.place_forget()
+        else:
+            self.empty_courses_label.config(
+                text=("No courses in the catalog yet. Add a course to begin."
+                      if not self.course_service.all() else
+                      "No courses match this search."))
+            self.empty_courses_label.place(relx=0.5, rely=0.5, anchor="center")
         for row in courses:
             code = row["course_code"]
             enrolled = self.enrollment_service.count_for_course(code)

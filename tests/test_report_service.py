@@ -156,8 +156,8 @@ def test_report_unknown_student_and_course(tmp_path):
     reports = ReportService(students, courses, enrollments)
 
     row = reports.enrollment_report()[0]
-    assert row["student_name"] == "Unknown student"
-    assert row["course_name"] == "Unknown course"
+    assert row["student_name"] == "Missing student record (S9)"
+    assert row["course_name"] == "Missing course record (NOPE)"
     assert row["student_id"] == "S9"
     assert row["course_code"] == "NOPE"
 

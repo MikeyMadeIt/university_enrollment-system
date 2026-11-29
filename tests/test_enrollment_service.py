@@ -60,15 +60,39 @@ def test_init_loads_saved_enrollments(tmp_path):
     assert courses.get("CS101")["enrolled"] == ["S1"]
 
 
-def test_init_skips_duplicate_rows(tmp_path):
+def test_init_retains_duplicate_rows_for_integrity_review(tmp_path):
     storage = JsonStorage(str(tmp_path))
+    storage.save("students.json", [{"student_id": "S1", "name": "Student One"}])
+    storage.save("courses.json", [{"course_code": "CS101", "title": "Intro",
+                                   "capacity": 2, "prerequisites": []}])
     storage.save("enrollments.json", [
         {"student_id": "S1", "course_code": "CS101", "timestamp": "a"},
         {"student_id": "S1", "course_code": "CS101", "timestamp": "b"},
     ])
     students, courses = StudentService(storage), CourseService(storage)
     enrollments = EnrollmentService(storage, students, courses)
-    assert len(enrollments.all()) == 1
+    assert len(enrollments.all()) == 2
+    assert enrollments.count_active() == 1
+
+
+def test_cleanup_orphaned_records_preserves_valid_rows_and_creates_backup(tmp_path):
+    storage = JsonStorage(str(tmp_path))
+    students = StudentService(storage)
+    courses = CourseService(storage)
+    students.add("S1", "Student One")
+    courses.add("CS101", "Intro", 3)
+    original = [
+        {"student_id": "S1", "course_code": "CS101", "timestamp": "valid"},
+        {"student_id": "S9", "course_code": "CS101", "timestamp": "missing student"},
+        {"student_id": "S1", "course_code": "NOPE", "timestamp": "missing course"},
+    ]
+    storage.save("enrollments.json", original)
+    enrollments = EnrollmentService(storage, students, courses)
+
+    assert len(enrollments.orphaned_records()) == 2
+    assert enrollments.cleanup_orphaned_records() == 2
+    assert storage.load("enrollments.json", []) == [original[0]]
+    assert len(storage.load("enrollments.json.bak", [])) == 3
 
 
 def test_init_skips_malformed_rows(tmp_path):

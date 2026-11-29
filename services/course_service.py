@@ -25,12 +25,24 @@ class CourseService:
             if capacity <= 0:
                 continue
             prerequisites = row.get("prerequisites", [])
+            if isinstance(prerequisites, str):
+                prerequisites = [value.strip() for value in prerequisites.split(",")]
             if not isinstance(prerequisites, (list, tuple, set)):
                 prerequisites = []
             prerequisites = [str(value).strip().upper() for value in prerequisites
                              if str(value).strip()]
             self.courses.add_course(str(code).strip().upper(), title.strip(), capacity,
                                     prerequisites)
+            course = self.courses.get_course(str(code).strip().upper())
+            enrolled = row.get("enrolled", row.get("enrolled_students", []))
+            if isinstance(enrolled, str):
+                enrolled = [value.strip() for value in enrolled.split(",")]
+            if isinstance(enrolled, (list, tuple, set)):
+                course["enrolled"].update(str(sid).strip().upper() for sid in enrolled
+                                          if str(sid).strip())
+            known = {"course_code", "code", "title", "name", "capacity",
+                     "prerequisites", "enrolled", "enrolled_students"}
+            course.update({key: value for key, value in row.items() if key not in known})
 
     def add(self, code, title, capacity, prerequisites=None):
         code, title = (code or "").strip().upper(), (title or "").strip()
@@ -102,9 +114,9 @@ class CourseService:
 
     def _active_enrollment_count(self, code):
         rows = self.storage.load("enrollments.json", [])
-        return len({str(row.get("student_id", "")).strip().upper()
+        return len({str(row.get("student_id", row.get("student_id_number", row.get("id", "")))).strip().upper()
                     for row in rows if isinstance(row, dict)
-                    and str(row.get("course_code", "")).strip().upper() == code})
+                    and str(row.get("course_code", row.get("course", ""))).strip().upper() == code})
 
     def has_dependents(self, code):
         code = (code or "").strip().upper()
@@ -117,12 +129,15 @@ class CourseService:
         if row is None:
             return None
         enrolled_count = len(row["enrolled"])
-        return {"course_code": code, "title": row["name"], "name": row["name"],
+        result = {key: value for key, value in row.items()
+                  if key not in {"name", "capacity", "prerequisites", "enrolled"}}
+        result.update({"course_code": code, "title": row["name"], "name": row["name"],
                 "capacity": row["capacity"], "prerequisites": list(row["prerequisites"]),
                 "enrolled": list(row["enrolled"]), "enrolled_count": enrolled_count,
                 "available_slots": row["capacity"] - enrolled_count,
                 "enrollment_percent": (100 * enrolled_count / row["capacity"]
-                                       if row["capacity"] else 0)}
+                                       if row["capacity"] else 0)})
+        return result
 
     def all(self):
         return [self.get(code) for code in self.courses.get_all_courses()]
@@ -141,11 +156,24 @@ class CourseService:
         return topological_sort(self.prerequisite_graph())
 
     def _persist(self):
-        self.storage.save("courses.json", [
-            {"course_code": c["course_code"], "title": c["title"],
-             "capacity": c["capacity"], "prerequisites": c["prerequisites"]}
-            for c in self.all()
-        ])
+        rows = []
+        for code, course in self.courses.get_all_courses().items():
+            extras = {key: value for key, value in course.items()
+                      if key not in {"name", "capacity", "prerequisites", "enrolled"}}
+            rows.append({**extras, "course_code": code, "title": course["name"],
+                         "capacity": course["capacity"],
+                         "prerequisites": sorted(course["prerequisites"]),
+                         "enrolled": sorted(course["enrolled"])})
+        self.storage.save("courses.json", rows)
+
+    def persist_catalog(self):
+        """Persist catalog and the current enrollment-derived roster cache."""
+        self._persist()
+
+    def reset_rosters(self):
+        """Rebuild the cached rosters from the active enrollment file."""
+        for course in self.courses.get_all_courses().values():
+            course["enrolled"].clear()
 
     # Compatibility methods used by the original page wiring and workflow tests.
     def add_course(self, code, title, capacity, prerequisites=None):

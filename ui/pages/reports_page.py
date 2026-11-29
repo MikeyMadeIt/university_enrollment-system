@@ -38,6 +38,13 @@ class ReportsPage:
             self._button(controls, "Check Data Integrity", self.check_integrity).pack(side="left", padx=6)
         self.status = tk.Label(controls, text="", bg=PAGE, fg="#16803C")
         self.status.pack(side="left", padx=10)
+        if self.integrity:
+            repair_actions = tk.Frame(self.frame, bg=PAGE)
+            repair_actions.pack(fill="x", padx=18, pady=(0, 6))
+            self._button(repair_actions, "Sync Saved Course Rosters",
+                         self.sync_course_rosters).pack(side="left", padx=(0, 6))
+            self._button(repair_actions, "Clean Orphaned Enrollments",
+                         self.cleanup_orphaned_enrollments).pack(side="left")
 
         columns = ("record", "name", "detail", "status", "additional")
         table = tk.Frame(self.frame, bg=WHITE)
@@ -104,7 +111,14 @@ class ReportsPage:
                                             filetypes=(("CSV files", "*.csv"),))
         if not path:
             return
-        fields = tuple(self.rows[0].keys()) if self.rows else ()
+        if self.rows:
+            fields = tuple(self.rows[0].keys())
+        elif self.report_type.get() == "Students":
+            fields = ("student_id", "name", "academic_program", "year_level", "classification")
+        elif self.report_type.get() == "Course Capacity":
+            fields = ("course_code", "title", "capacity", "enrolled_count", "available_slots")
+        else:
+            fields = ("student_id", "course_code", "timestamp", "student_name", "course_name")
         try:
             with open(path, "w", newline="", encoding="utf-8") as output:
                 writer = csv.DictWriter(output, fieldnames=fields)
@@ -146,3 +160,40 @@ class ReportsPage:
             self.status.config(text=f"{len(issues)} integrity issue(s): {summary}", fg="#DC3545")
         else:
             self.status.config(text="No data integrity issues found.", fg="#16803C")
+
+    def sync_course_rosters(self):
+        confirmed = messagebox.askyesno(
+            "Sync Course Rosters",
+            "Rebuild saved course roster fields from valid active enrollment records? "
+            "A backup of courses.json will be created first.",
+            parent=self.frame.winfo_toplevel())
+        if not confirmed:
+            return
+        try:
+            self.courses.persist_catalog()
+            self.refresh()
+            self.status.config(text="Saved course rosters synchronized.", fg="#16803C")
+        except (ValueError, OSError) as exc:
+            messagebox.showerror("Roster Repair Failed", str(exc),
+                                 parent=self.frame.winfo_toplevel())
+
+    def cleanup_orphaned_enrollments(self):
+        orphans = self.enrollments.orphaned_records()
+        if not orphans:
+            self.status.config(text="No orphaned enrollment records found.", fg="#16803C")
+            return
+        confirmed = messagebox.askyesno(
+            "Remove Orphaned Enrollments",
+            f"Remove {len(orphans)} enrollment record(s) that refer to missing students or courses? "
+            "A backup of enrollments.json will be created first.",
+            parent=self.frame.winfo_toplevel())
+        if not confirmed:
+            return
+        try:
+            removed = self.enrollments.cleanup_orphaned_records()
+            self.refresh()
+            self.status.config(text=f"Removed {removed} orphaned enrollment record(s).",
+                               fg="#16803C")
+        except (ValueError, OSError) as exc:
+            messagebox.showerror("Enrollment Cleanup Failed", str(exc),
+                                 parent=self.frame.winfo_toplevel())

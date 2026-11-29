@@ -16,10 +16,21 @@ class Dashboard:
         )
 
         self.frame.pack(fill="both", expand=True)
+        self.page_canvas = tk.Canvas(self.frame, bg="#F1F3F5", highlightthickness=0)
+        self.page_scrollbar = ttk.Scrollbar(self.frame, orient="vertical",
+                                           command=self.page_canvas.yview)
+        self.page_canvas.pack(side="left", fill="both", expand=True)
+        self.page_scrollbar.pack(side="right", fill="y")
+        self.page_canvas.configure(yscrollcommand=self.page_scrollbar.set)
+        self.content = tk.Frame(self.page_canvas, bg="#F1F3F5")
+        self.content_window = self.page_canvas.create_window(
+            (0, 0), window=self.content, anchor="nw")
+        self.content.bind("<Configure>", self._update_page_scroll)
+        self.page_canvas.bind("<Configure>", self._resize_page_content)
         self.create_header()
 
         self.stats_frame = tk.Frame(
-            self.frame,
+            self.content,
             bg="#F1F3F5"
         )
 
@@ -41,7 +52,7 @@ class Dashboard:
 
         enrollments_card = self.create_stat_card(
             "Total Enrollments",
-            str(len(self.enrollment_service.all()))
+            str(self.enrollment_service.count_active())
         )
 
         students_card.pack(
@@ -66,7 +77,7 @@ class Dashboard:
         )
 
         self.capacity_frame = tk.Frame(
-            self.frame,
+            self.content,
             bg="#FFFFFF",
             highlightbackground="#D9DDE2",
             highlightthickness=1
@@ -83,7 +94,7 @@ class Dashboard:
 
     def create_header(self):
         title = tk.Label(
-            self.frame,
+            self.content,
             text="Dashboard",
             font=("Arial", 22, "bold"),
             bg="#F1F3F5",
@@ -91,6 +102,12 @@ class Dashboard:
         )
 
         title.pack(anchor="w", padx=25, pady=20)
+
+    def _update_page_scroll(self, _event=None):
+        self.page_canvas.configure(scrollregion=self.page_canvas.bbox("all"))
+
+    def _resize_page_content(self, event):
+        self.page_canvas.itemconfigure(self.content_window, width=event.width)
 
 
     def create_stat_card(self, title, value):
@@ -163,6 +180,15 @@ class Dashboard:
                 courses.append((course["course_code"], course["title"],
                                 f"{count}/{course['capacity']}",
                                 f"{course['capacity'] - count} available"))
+
+        if not courses:
+            text = ("No courses in the catalog yet." if not self.course_service.all()
+                    else "No courses are approaching capacity.")
+            tk.Label(self.course_list_frame, text=text, font=("Arial", 10),
+                     bg="#FFFFFF", fg="#666666").grid(row=0, column=0,
+                                                       sticky="w", padx=10, pady=10)
+            self.course_list_frame.grid_columnconfigure(0, weight=1)
+            return
 
         headers = ["Course Code", "Course Name", "Enrollment", "Available Slots"]
 

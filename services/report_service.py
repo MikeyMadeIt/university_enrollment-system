@@ -17,8 +17,10 @@ class ReportService:
             student = students.get(enrollment["student_id"], {})
             course = courses.get(enrollment["course_code"], {})
             rows.append({**enrollment,
-                         "student_name": student.get("name", "Unknown student"),
-                         "course_name": course.get("title", "Unknown course")})
+                         "student_name": student.get(
+                             "name", f"Missing student record ({enrollment['student_id']})"),
+                         "course_name": course.get(
+                             "title", f"Missing course record ({enrollment['course_code']})")})
         allowed = {"student_name", "course_name", "student_id", "course_code"}
         sort_by = sort_by if sort_by in allowed else "student_name"
         sortable_rows = [{"name": row[sort_by], "row": row} for row in rows]

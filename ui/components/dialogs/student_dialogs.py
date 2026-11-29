@@ -1,7 +1,9 @@
 import tkinter as tk
 from tkinter import ttk, messagebox
-from settings import (ACADEMIC_PROGRAMS, CURRENT_ACADEMIC_YEAR_LABEL,
-                      STUDENT_CLASSIFICATIONS, YEAR_LEVELS, year_level_for)
+from settings import (ACADEMIC_PROGRAMS, ACADEMIC_PROGRAM_DURATIONS_YEARS,
+                      CURRENT_ACADEMIC_YEAR, CURRENT_ACADEMIC_YEAR_LABEL,
+                      STUDENT_CLASSIFICATIONS, YEAR_LEVELS, cohort_label,
+                      year_level_for)
 from ui.components.dialogs.window_utils import fit_dialog
 
 
@@ -23,6 +25,7 @@ class StudentRegistrationDialog:
         self.create_form()
 
     def create_form(self):
+        existing = self.student or {}
         title = tk.Label(
             self.window,
             text="Edit Student" if self.student else "Register Student",
@@ -41,27 +44,54 @@ class StudentRegistrationDialog:
         )
         subtitle.pack(anchor="w", padx=20, pady=(0, 8))
 
-        form = tk.Frame(self.window, bg="#FFFFFF")
-        form.pack(fill="both", expand=True, padx=20)
+        form_shell = tk.Frame(self.window, bg="#FFFFFF")
+        form_shell.pack(fill="both", expand=True, padx=20)
+        form_shell.grid_rowconfigure(0, weight=1)
+        form_shell.grid_columnconfigure(0, weight=1)
+        self.form_canvas = tk.Canvas(form_shell, bg="#FFFFFF", highlightthickness=0)
+        self.form_canvas.grid(row=0, column=0, sticky="nsew")
+        form_scroll = ttk.Scrollbar(form_shell, orient="vertical",
+                                    command=self.form_canvas.yview)
+        form_scroll.grid(row=0, column=1, sticky="ns")
+        self.form_canvas.configure(yscrollcommand=form_scroll.set)
+        form = tk.Frame(self.form_canvas, bg="#FFFFFF")
+        self.form_window = self.form_canvas.create_window((0, 0), window=form, anchor="nw")
+        form.bind("<Configure>", self._update_form_scroll)
+        self.form_canvas.bind("<Configure>", self._resize_form)
         self.fields = {}
-        existing = self.student or {}
+        self._year_level_manually_set = bool(existing.get("year_level"))
         self._entry(form, "Student ID", "student_id", existing.get("student_id", ""),
                     readonly=bool(self.student))
         self._entry(form, "First Name", "first_name", existing.get("first_name", ""))
         self._entry(form, "Middle Name (optional)", "middle_name", existing.get("middle_name", ""))
         self._entry(form, "Last Name", "last_name", existing.get("last_name", ""))
-        self._entry(form, "Cohort / Admission Year", "cohort_year",
-                    existing.get("cohort_year") or "")
+        self._entry(form, "Admission Year (optional)", "admission_year",
+                    existing.get("admission_year", existing.get("cohort_year")) or "",
+                    helper="Enter the year the student first enrolled, e.g., 2026.")
         program_values = ACADEMIC_PROGRAMS
         if existing.get("academic_program") and existing["academic_program"] not in program_values:
             program_values = (*program_values, existing["academic_program"])
         self._combo(form, "Academic Program", "academic_program", program_values,
                     existing.get("academic_program", ""))
-        self._combo(form, "Current Year Level", "year_level", YEAR_LEVELS,
+        self.fields["academic_program"].bind("<<ComboboxSelected>>",
+                                              self._update_expected_period)
+        self._combo(form, "Current Year Level (required)", "year_level", YEAR_LEVELS,
                     existing.get("year_level", ""))
         self._combo(form, "Student Classification", "classification",
                     STUDENT_CLASSIFICATIONS, existing.get("classification", "Regular"))
         self._entry(form, "Email (optional)", "email", existing.get("email", ""))
+        self.fields["admission_year"].bind("<KeyRelease>", self._update_expected_period)
+        self.fields["admission_year"].bind("<KeyRelease>", self._update_expected_level, add="+")
+        self.fields["year_level"].bind("<<ComboboxSelected>>",
+                                       lambda _event: setattr(self, "_year_level_manually_set", True))
+        period_value = tk.StringVar()
+        self.expected_period = tk.Label(form, textvariable=period_value, font=("Arial", 9),
+                                        bg="#FFFFFF", fg="#555555", anchor="w")
+        self.expected_period.pack(fill="x", pady=(0, 4))
+        self._period_text = period_value
+        self._update_expected_period()
+        if not self._year_level_manually_set:
+            self._update_expected_level()
 
         button_frame = tk.Frame(
             self.window,
@@ -103,7 +133,7 @@ class StudentRegistrationDialog:
         )
         register_button.pack(side="right")
 
-    def _entry(self, parent, label, key, value="", readonly=False):
+    def _entry(self, parent, label, key, value="", readonly=False, helper=None):
         tk.Label(parent, text=label, font=("Arial", 9, "bold"), bg="#FFFFFF",
                  fg="#333333").pack(anchor="w", pady=(3, 0))
         entry = tk.Entry(parent, font=("Arial", 10), relief="solid", bd=1)
@@ -112,6 +142,10 @@ class StudentRegistrationDialog:
         if readonly:
             entry.configure(state="readonly")
         self.fields[key] = entry
+        if helper:
+            tk.Label(parent, text=helper, font=("Arial", 8), bg="#FFFFFF",
+                     fg="#666666", anchor="w", wraplength=400, justify="left").pack(
+                         fill="x", pady=(0, 2))
 
     def _combo(self, parent, label, key, values, value=""):
         tk.Label(parent, text=label, font=("Arial", 9, "bold"), bg="#FFFFFF",
@@ -122,17 +156,47 @@ class StudentRegistrationDialog:
             combo.set(value)
         self.fields[key] = combo
 
+    def _update_form_scroll(self, _event=None):
+        self.form_canvas.configure(scrollregion=self.form_canvas.bbox("all"))
+
+    def _resize_form(self, event):
+        self.form_canvas.itemconfigure(self.form_window, width=event.width)
+
+    def _update_expected_period(self, _event=None):
+        try:
+            admission = int(self.fields["admission_year"].get())
+        except (ValueError, KeyError):
+            self._period_text.set("Expected cohort period: enter an Admission Year.")
+            return
+        program = self.fields.get("academic_program")
+        duration = ACADEMIC_PROGRAM_DURATIONS_YEARS.get(program.get()) if program else None
+        period = cohort_label(admission, duration)
+        self._period_text.set(
+            f"Expected cohort period: {period}" if period else
+            "Expected cohort period: duration is not configured for this program.")
+
+    def _update_expected_level(self, _event=None):
+        if self._year_level_manually_set:
+            return
+        try:
+            admission = int(self.fields["admission_year"].get())
+        except (ValueError, KeyError):
+            return
+        level = year_level_for(admission, CURRENT_ACADEMIC_YEAR)
+        if level:
+            self.fields["year_level"].set(level)
+
     def register_student(self):
         try:
             data = {key: widget.get().strip() for key, widget in self.fields.items()}
-            admission = data["cohort_year"]
+            admission = data["admission_year"]
             if admission:
                 admission = int(admission)
                 if not data["year_level"]:
-                    data["year_level"] = year_level_for(admission)
+                    data["year_level"] = year_level_for(admission, CURRENT_ACADEMIC_YEAR)
             else:
                 admission = None
-            data["cohort_year"] = admission
+            data["admission_year"] = admission
             if not data["first_name"] or not data["last_name"]:
                 raise ValueError("First name and last name are required")
             if not data["academic_program"] or not data["year_level"]:
@@ -235,7 +299,8 @@ class ViewStudentDialog:
 
         details = self.student
         academic_text = "\n".join((
-            f"Cohort: {details.get('cohort') or 'Not recorded'}",
+            f"Admission year: {details.get('admission_year') or 'Not recorded'}",
+            f"Expected cohort period: {details.get('cohort_period') or 'Not configured'}",
             f"Program: {details.get('academic_program') or 'Not recorded'}",
             f"Current year level: {details.get('year_level') or 'Not recorded'}",
             f"Classification: {details.get('classification') or 'Regular'}",

@@ -95,3 +95,40 @@ set membership, but UI/service call ordering can still create inconsistencies.
 
 This is a pre-change snapshot. Later documentation should describe the final
 implementation separately and retain this audit as the baseline record.
+
+## Follow-up stabilization audit — 2026-11-29
+
+The application data at the time of the reported failure was a valid legacy
+keyed object: students were keyed by student ID and courses by course code. The
+current services requested list-shaped collections, and `JsonStorage.load`
+returned an empty fallback for these valid legacy roots. On save, the storage
+layer correctly refused a list-over-dictionary overwrite. That behavior
+protected data but made registration and course creation appear broken. The
+same failed loads meant report joins could not resolve existing identities,
+producing “Unknown” labels.
+
+`JsonStorage` now recognizes keyed student/course records, normalizes them in
+memory without dropping extra fields, and saves the canonical record-array
+format with a `.bak` backup of the original. Corrupt and unrecognized files
+remain protected. Student name and completed-course aliases are retained;
+course prerequisite and roster values are normalized. `enrollments.json` remains
+the active-pair source of truth and course rosters are rebuilt from valid active
+rows. The current data has 5 students, 3 courses, and 7 enrollment records; all
+student/course references resolve after migration. The previously stale CS102
+roster cache was synchronized from those rows. No enrollment rows or student
+records were removed, and the unused historical CSV was retained because it
+overlaps live records and is not a runtime seed source.
+
+Student records now expose Admission Year as the entry year. Expected cohort
+period is derived only for programs with an explicitly configured duration;
+current academic year is centralized in `settings.py`, and estimated year level
+can be corrected by the registrar. The form includes a helper and scrollable
+body with a persistent action footer. Records have horizontal scrolling and
+explicit empty states; dashboard content scrolls on short windows. Reports has
+confirmed integrity repair actions. The visual design and six-page navigation
+remain unchanged.
+
+The runtime still requires manual Tkinter verification on a desktop because the
+audit environment does not provide the `tkinter` module. The focused migration,
+service, report, and integrity tests were run during implementation; the final
+suite result is recorded in `TESTING_AND_VALIDATION.md` after final verification.

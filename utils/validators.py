@@ -24,7 +24,7 @@ def optional_academic_year(value):
     try:
         year = int(value)
     except (TypeError, ValueError) as exc:
-        raise ValueError("Cohort / admission year must be a valid year") from exc
+        raise ValueError("Admission Year must be a valid year") from exc
     if not 1900 <= year <= 2200:
-        raise ValueError("Cohort / admission year must be a valid year")
+        raise ValueError("Admission Year must be a valid year")
     return year
