@@ -22,17 +22,25 @@ def linear_search_all_by_name(records, search_name):
 
 
 def linear_search_students(records, query):
-    """Match an exact student ID or partial name fields using a linear scan."""
+    """Match exact/partial student IDs or partial name fields by linear scan."""
     query = (query or "").strip()
     if not query:
         return []
     normalized = query.casefold()
-    matches = []
+    exact_id_matches = []
+    partial_id_matches = []
     for record in records:
         sid = str(record.get("student_id", record.get("id", "")))
-        if sid.casefold() == normalized:
-            matches.append(record)
-    return matches if matches else linear_search_all_by_name(records, query)
+        sid = sid.casefold()
+        if sid == normalized:
+            exact_id_matches.append(record)
+        elif normalized in sid:
+            partial_id_matches.append(record)
+    if exact_id_matches:
+        return exact_id_matches
+    if partial_id_matches:
+        return partial_id_matches
+    return linear_search_all_by_name(records, query)
 
 def linear_search_by_id(records_dict, search_id):
     # Preserve the linear-scan requirement even when records are indexed by ID.

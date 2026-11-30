@@ -5,6 +5,7 @@ import pytest
 from algorithms.searching import (
     linear_search_by_id,
     linear_search_by_name,
+    linear_search_students,
     search_courses_by_keyword,
 )
 
@@ -108,6 +109,24 @@ def test_search_by_name_does_not_change_the_records():
     records = make_sample_students_list()
     linear_search_by_name(records, "Bob Santos")
     assert records == make_sample_students_list()
+
+
+def test_student_search_matches_partial_id_case_insensitively():
+    records = [
+        {"student_id": "25-0542", "first_name": "Felix", "last_name": "Carillo"},
+        {"student_id": "25-0543", "first_name": "Michael", "last_name": "Ricamata"},
+    ]
+    assert [row["student_id"] for row in linear_search_students(records, "0543")] == [
+        "25-0543"
+    ]
+
+
+def test_student_search_keeps_exact_id_priority_over_partial_ids():
+    records = [
+        {"student_id": "S1", "first_name": "Sam", "last_name": "Lee"},
+        {"student_id": "S10", "first_name": "Samantha", "last_name": "Lim"},
+    ]
+    assert [row["student_id"] for row in linear_search_students(records, "s1")] == ["S1"]
 
 
 # ---------- linear_search_by_id() ----------

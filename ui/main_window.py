@@ -4,6 +4,7 @@ import tkinter as tk
 from .pages.records_page import RecordsPage
 from .components.header import Header
 from .components.sidebar import Sidebar
+from .components.watermark import add_watermark
 from .pages.dashboard import Dashboard
 from .pages.students_page import StudentsPage
 from .pages.courses_page import CoursesPage
@@ -80,28 +81,37 @@ class MainWindow:
             widget.destroy()
 
         if page_name == "Dashboard":
-            Dashboard(self.page_container, self.student_service, self.course_service,
-                      self.enrollment_service)
+            page = Dashboard(self.page_container, self.student_service, self.course_service,
+                             self.enrollment_service)
+            # The dashboard's outer frame is covered by its scroll canvas, so
+            # place the watermark in the actual scrollable content surface.
+            watermark_parent = page.content
 
         elif page_name == "Students":
-            StudentsPage(self.page_container, self.student_service,
-                         self.enrollment_service, self.course_service)
+            page = StudentsPage(self.page_container, self.student_service,
+                                self.enrollment_service, self.course_service)
+            watermark_parent = page.frame
 
         elif page_name == "Courses":
-            CoursesPage(self.page_container, self.course_service,
-                        self.enrollment_service, self.student_service)
+            page = CoursesPage(self.page_container, self.course_service,
+                               self.enrollment_service, self.student_service)
+            watermark_parent = page.frame
 
         elif page_name == "Enrollments":
-            EnrollmentsPage(self.page_container, self.student_service,
-                            self.course_service, self.enrollment_service)
+            page = EnrollmentsPage(self.page_container, self.student_service,
+                                   self.course_service, self.enrollment_service)
+            watermark_parent = page.frame
 
         elif page_name == "Records":
-            RecordsPage(self.page_container, self.enrollment_service,
-                        self.student_service, self.course_service)
+            page = RecordsPage(self.page_container, self.enrollment_service,
+                               self.student_service, self.course_service)
+            watermark_parent = page.frame
 
         elif page_name == "Reports":
-            ReportsPage(self.page_container, self.report_service,
-                        self.course_service, self.enrollment_service,
-                        self.student_service)
+            page = ReportsPage(self.page_container, self.report_service,
+                               self.course_service, self.enrollment_service,
+                               self.student_service)
+            watermark_parent = page.frame
 
+        add_watermark(watermark_parent)
         polish_controls(self.page_container)

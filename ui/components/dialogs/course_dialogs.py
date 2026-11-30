@@ -1,6 +1,7 @@
 import tkinter as tk
 from tkinter import ttk, messagebox
 from ui.components.dialogs.window_utils import fit_dialog
+from ui.components.mousewheel import CanvasMouseWheel
 from ui.theme import polish_controls, style_treeview
 
 
@@ -168,6 +169,8 @@ class AddCourseDialog:
             self.prerequisite_canvas,
             bg="#FFFFFF"
         )
+        self.prerequisite_mousewheel = CanvasMouseWheel(
+            self.prerequisite_canvas, self.prerequisite_inner_frame, scrollbar)
 
         self.canvas_window = self.prerequisite_canvas.create_window(
             (0, 0),
@@ -234,6 +237,7 @@ class AddCourseDialog:
                 fg="#777777"
             )
             empty_label.pack(anchor="w", padx=8, pady=3)
+        self.prerequisite_mousewheel.watch_tree(self.prerequisite_inner_frame)
 
         button_frame = tk.Frame(
             self.window,

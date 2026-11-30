@@ -1,5 +1,6 @@
 import tkinter as tk
 from tkinter import ttk
+from ui.components.mousewheel import CanvasMouseWheel
 
 
 class Dashboard:
@@ -91,6 +92,8 @@ class Dashboard:
 
         self.create_capacity_section()
         self.create_course_list()
+        self.page_mousewheel = CanvasMouseWheel(
+            self.page_canvas, self.content, self.page_scrollbar)
 
     def create_header(self):
         title = tk.Label(
@@ -171,6 +174,8 @@ class Dashboard:
         self.course_list_frame = tk.Frame(self.course_canvas, bg="#FFFFFF")
         self.course_canvas_window = self.course_canvas.create_window(
             (0, 0), window=self.course_list_frame, anchor="nw")
+        self.course_mousewheel = CanvasMouseWheel(
+            self.course_canvas, self.course_list_frame, scrollbar)
         self.course_list_frame.bind("<Configure>", self.update_course_scroll)
         self.course_canvas.bind("<Configure>", self.update_course_canvas_width)
         courses = []
@@ -188,6 +193,7 @@ class Dashboard:
                      bg="#FFFFFF", fg="#666666").grid(row=0, column=0,
                                                        sticky="w", padx=10, pady=10)
             self.course_list_frame.grid_columnconfigure(0, weight=1)
+            self.course_mousewheel.watch_tree(self.course_list_frame)
             return
 
         headers = ["Course Code", "Course Name", "Enrollment", "Available Slots"]
@@ -221,6 +227,8 @@ class Dashboard:
                 )
 
                 label.grid(row=row, column=column, sticky="ew")
+
+        self.course_mousewheel.watch_tree(self.course_list_frame)
 
         for column in range(4):
             self.course_list_frame.grid_columnconfigure(

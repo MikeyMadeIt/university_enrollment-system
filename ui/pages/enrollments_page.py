@@ -1,6 +1,7 @@
 
 import tkinter as tk
 from tkinter import ttk
+from ui.components.mousewheel import CanvasMouseWheel
 
 
 class EnrollmentsPage:
@@ -228,6 +229,8 @@ class EnrollmentsPage:
             self.course_canvas,
             bg="#FFFFFF"
         )
+        self.course_mousewheel = CanvasMouseWheel(
+            self.course_canvas, self.course_list_frame, scrollbar)
 
         self.course_canvas_window = self.course_canvas.create_window(
             (0, 0),
@@ -250,6 +253,8 @@ class EnrollmentsPage:
         self.render_course_choices()
 
     def render_course_choices(self):
+        if hasattr(self, "course_mousewheel"):
+            self.course_mousewheel.unwatch_tree(self.course_list_frame)
         for widget in self.course_list_frame.winfo_children():
             widget.destroy()
         self.load_courses()
@@ -263,13 +268,15 @@ class EnrollmentsPage:
             course_text = (f"{course_code} - {details['name']} | "
                            f"{enrolled}/{details['capacity']} enrolled | "
                            f"{available} slots | Prerequisites: {prerequisites}")
-            tk.Radiobutton(
+            choice = tk.Radiobutton(
                 self.course_list_frame, text=course_text, variable=self.selected_course,
                 value=course_code, font=("Arial", 10), bg="#FFFFFF", fg="#333333",
                 activebackground="#FFFFFF", activeforeground="#07549C",
                 selectcolor="#FFFFFF", anchor="w", padx=5, pady=4,
                 state="normal" if available > 0 else "disabled"
-            ).pack(fill="x", anchor="w")
+            )
+            choice.pack(fill="x", anchor="w")
+            self.course_mousewheel.watch(choice)
 
     def update_course_scroll(self, event=None):
 

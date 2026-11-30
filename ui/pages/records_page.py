@@ -1,6 +1,7 @@
 
 import tkinter as tk
 from tkinter import messagebox, ttk
+from ui.components.mousewheel import CanvasMouseWheel
 from ui.theme import style_treeview
 
 
@@ -241,6 +242,11 @@ class RecordsPage:
             ipady=8,
             padx=(0, 10)
         )
+        self.student_id_entry.insert(0, "Search by ID or name")
+        self.student_id_entry.config(fg="#888888")
+        self.student_id_entry.bind("<FocusIn>", self.clear_student_search_placeholder)
+        self.student_id_entry.bind("<FocusOut>", self.restore_student_search_placeholder)
+        self.student_id_entry.bind("<Return>", lambda _event: self.search_student())
 
         search_button = tk.Button(
             input_frame,
@@ -334,6 +340,8 @@ class RecordsPage:
             window=self.course_result_frame,
             anchor="nw"
         )
+        self.course_mousewheel = CanvasMouseWheel(
+            self.course_canvas, self.course_result_frame, course_scrollbar)
 
         self.course_result_frame.bind(
             "<Configure>",
@@ -360,74 +368,82 @@ class RecordsPage:
 
     def search_student(self):
 
-        student_id = self.student_id_entry.get().strip()
+        query = self.student_id_entry.get().strip()
 
+        self.course_mousewheel.unwatch_tree(self.course_result_frame)
         for widget in self.course_result_frame.winfo_children():
             widget.destroy()
 
         self.student_name_label.config(text="")
 
-        if not student_id:
+        if not query or query == "Search by ID or name":
             self.search_result.config(
-                text="Please enter a Student ID.",
+                text="Enter a student ID, first name, or last name.",
                 fg="#DC3545"
             )
             return
 
-        student = self.student_service.get(student_id)
-        if student is None:
+        matches = self.student_service.search_all(query)
+        if not matches:
             self.search_result.config(
-                text="Student not found.",
+                text="No students match this search.",
                 fg="#DC3545"
             )
             return
-
-        student_records = self.enrollment_service.for_student(student_id)
-        student_name = student["name"]
 
         self.search_result.config(
-            text="Student records found successfully.",
+            text=f"{len(matches)} matching student record(s).",
             fg="#16803C"
         )
 
-        self.student_name_label.config(
-            text=f"Student: {student_name}"
-        )
-
-        if not student_records:
-            tk.Label(self.course_result_frame,
-                     text="No active enrollment records for this student.",
-                     font=("Arial", 10), bg="#FFFFFF", fg="#666666").pack(
-                         anchor="w", padx=8, pady=8)
-
-        # Display all courses actually recorded for this student.
-        for record in student_records:
-            course = self.course_service.get(record["course_code"])
-            course_name = course["title"] if course else f"Missing course record ({record['course_code']})"
-            course_text = f"{record['course_code']} - {course_name}"
-
-            course_frame = tk.Frame(
-                self.course_result_frame,
-                bg="#F1F3F5"
-            )
-            course_frame.pack(
-                fill="x",
-                pady=3
+        if len(matches) == 1:
+            self.student_name_label.config(
+                text=f"Student: {matches[0]['student_id']} - {matches[0]['name']}"
             )
 
-            tk.Label(
-                course_frame,
-                text=course_text,
-                font=("Arial", 10, "bold"),
-                bg="#F1F3F5",
-                fg="#333333"
-            ).pack(
-                anchor="w",
-                padx=10,
-                pady=(8, 2)
-            )
+        # Each search match is shown with its active enrollment records.
+        for student in matches:
+            student_id = student["student_id"]
+            group = tk.Frame(self.course_result_frame, bg="#FFFFFF")
+            group.pack(fill="x", padx=5, pady=(4, 8))
+            if len(matches) > 1:
+                tk.Label(group, text=f"{student_id} - {student['name']}",
+                         font=("Arial", 10, "bold"), bg="#FFFFFF", fg="#07549C",
+                         anchor="w").pack(fill="x", padx=5, pady=(2, 3))
+            student_records = [
+                record for record in self.enrollment_service.for_student(student_id)
+                if self.enrollment_service.enrollments.is_duplicate(
+                    student_id, record["course_code"])
+            ]
+            if not student_records:
+                tk.Label(group, text="No active enrollment records for this student.",
+                         font=("Arial", 9), bg="#FFFFFF", fg="#666666",
+                         anchor="w").pack(fill="x", padx=12, pady=2)
+                continue
+            for record in student_records:
+                course = self.course_service.get(record["course_code"])
+                course_name = (course["title"] if course else
+                               f"Missing course record ({record['course_code']})")
+                timestamp = record.get("timestamp") or "Date not recorded"
+                course_text = (f"{record['course_code']} - {course_name}  |  "
+                               f"Active  |  {timestamp}")
+                tk.Label(group, text=course_text, font=("Arial", 9),
+                         bg="#F1F3F5", fg="#333333", anchor="w",
+                         wraplength=700, justify="left").pack(
+                             fill="x", padx=12, pady=2)
 
+        self.course_mousewheel.watch_tree(self.course_result_frame)
         self.course_canvas.yview_moveto(0)
+
+    def clear_student_search_placeholder(self, _event=None):
+        if self.student_id_entry.get() == "Search by ID or name":
+            self.student_id_entry.delete(0, tk.END)
+            self.student_id_entry.config(fg="#333333")
+
+    def restore_student_search_placeholder(self, _event=None):
+        if not self.student_id_entry.get().strip():
+            self.student_id_entry.insert(0, "Search by ID or name")
+            self.student_id_entry.config(fg="#888888")
 
     def load_enrollment_records(self):
         self.enrollment_records = []
