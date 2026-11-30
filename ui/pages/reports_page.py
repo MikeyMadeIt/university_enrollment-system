@@ -55,6 +55,31 @@ class ReportsPage:
             self._button(repair_actions, "Clean Orphaned Enrollments",
                          self.cleanup_orphaned_enrollments).pack(side="left")
 
+        # Keep the prerequisite tools in a reserved footer so an expanding
+        # report table cannot push the DFS/BFS/order controls out of view.
+        graph = tk.LabelFrame(self.frame, text="Prerequisite Tools (live course data)",
+                              bg=PAGE, fg=BLUE, padx=8, pady=5)
+        graph.pack(side="bottom", fill="x", padx=25, pady=(0, 10))
+        self.course_code = tk.StringVar()
+        values = [course["course_code"] for course in course_service.all()] if course_service else []
+        graph_selection = tk.Frame(graph, bg=PAGE)
+        graph_selection.pack(fill="x")
+        self.course_combo = ttk.Combobox(
+            graph_selection, textvariable=self.course_code, state="readonly", width=16,
+            values=values)
+        self.course_combo.pack(side="left", padx=(0, 6), pady=(0, 4))
+        graph_actions = tk.Frame(graph, bg=PAGE)
+        graph_actions.pack(fill="x")
+        self._button(graph_actions, "DFS dependents", self.show_dfs).pack(side="left", padx=(0, 6))
+        self._button(graph_actions, "BFS levels", self.show_bfs).pack(side="left", padx=(0, 6))
+        self._button(graph_actions, "Topological order", self.show_order).pack(side="left")
+        self.graph_output = tk.Label(graph, text="Select a course and an operation.",
+                                     bg=PAGE, fg="#333333", anchor="w", justify="left",
+                                     wraplength=800)
+        self.graph_output.pack(fill="x", pady=(5, 0))
+        self.graph_output.bind("<Configure>", lambda event: self.graph_output.configure(
+            wraplength=max(200, event.width - 16)))
+
         columns = ("record", "name", "detail", "status", "additional")
         table = tk.Frame(self.frame, bg=WHITE)
         table.pack(fill="both", expand=True, padx=25, pady=(0, 8))
@@ -76,28 +101,6 @@ class ReportsPage:
         table.grid_rowconfigure(0, weight=1)
         table.grid_columnconfigure(0, weight=1)
 
-        graph = tk.LabelFrame(self.frame, text="Prerequisite Tools (live course data)",
-                              bg=PAGE, fg=BLUE, padx=8, pady=5)
-        graph.pack(fill="x", padx=25, pady=(0, 10))
-        self.course_code = tk.StringVar()
-        values = [course["course_code"] for course in course_service.all()] if course_service else []
-        graph_selection = tk.Frame(graph, bg=PAGE)
-        graph_selection.pack(fill="x")
-        self.course_combo = ttk.Combobox(
-            graph_selection, textvariable=self.course_code, state="readonly", width=16,
-            values=values)
-        self.course_combo.pack(side="left", padx=(0, 6), pady=(0, 4))
-        graph_actions = tk.Frame(graph, bg=PAGE)
-        graph_actions.pack(fill="x")
-        self._button(graph_actions, "DFS dependents", self.show_dfs).pack(side="left", padx=(0, 6))
-        self._button(graph_actions, "BFS levels", self.show_bfs).pack(side="left", padx=(0, 6))
-        self._button(graph_actions, "Topological order", self.show_order).pack(side="left")
-        self.graph_output = tk.Label(graph, text="Select a course and an operation.",
-                                     bg=PAGE, fg="#333333", anchor="w", justify="left",
-                                     wraplength=800)
-        self.graph_output.pack(fill="x", pady=(5, 0))
-        self.graph_output.bind("<Configure>", lambda event: self.graph_output.configure(
-            wraplength=max(200, event.width - 16)))
         self.refresh()
 
     @staticmethod

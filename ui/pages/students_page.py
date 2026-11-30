@@ -28,8 +28,10 @@ class StudentsPage:
         self.create_header()
         self.create_search_bar()
         self.load_students()
-        self.create_student_table()
+        # Reserve the action area before the expandable table is packed. This
+        # keeps the buttons available when the page has limited vertical space.
         self.create_bottom_button()
+        self.create_student_table()
 
     def create_header(self):
 
@@ -271,6 +273,7 @@ class StudentsPage:
         )
 
         button_frame.pack(
+            side="bottom",
             fill="x",
             padx=25,
             pady=(0, 20)

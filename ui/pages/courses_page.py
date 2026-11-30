@@ -29,6 +29,8 @@ class CoursesPage:
 
         self.create_header()
         self.create_search_bar()
+        # Reserve the action area before the expandable table is packed.
+        self.create_course_actions()
         self.create_course_table()
 
     def create_header(self):
@@ -257,8 +259,9 @@ class CoursesPage:
             lambda _event: self.delete_selected_course()
         )
 
+    def create_course_actions(self):
         actions = tk.Frame(self.frame, bg="#F1F3F5")
-        actions.pack(fill="x", padx=25, pady=(0, 12))
+        actions.pack(side="bottom", fill="x", padx=25, pady=(0, 12))
 
         # Add Course button creates an entry in the available course catalog.
         add_button = tk.Button(
